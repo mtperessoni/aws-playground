@@ -120,6 +120,8 @@ export type AttrInput = Record<string, HclExpr | undefined> | [string, HclExpr |
 
 export function body(attrs: AttrInput = {}, blocks: HclBlock[] = []): HclBody {
   const pairs = Array.isArray(attrs) ? attrs : Object.entries(attrs)
+  // Argument names in a block body are identifiers and are never quoted (object keys may be).
+  for (const [name] of pairs) assertIdent(name, 'attribute name')
   return {
     attributes: pairs.filter((p): p is [string, HclExpr] => p[1] !== undefined),
     blocks,
@@ -230,8 +232,11 @@ function exprLines(expr: HclExpr, depth: number): string[] {
     case 'null':
       return ['null']
     case 'ref':
+      // Re-checked here so a hand-built `{ kind: 'ref' }` cannot smuggle in code.
+      ref(expr.path)
       return [expr.path]
     case 'type':
+      typeExpr(expr.text)
       return [expr.text]
     case 'template':
       return [
@@ -306,7 +311,13 @@ function callLines(expr: Extract<HclExpr, { kind: 'call' }>, depth: number): str
   // Arguments that are multi-line (an object) are hugged to the parentheses: fn({ ... }).
   if (expr.args.some((a) => a.kind === 'heredoc'))
     throw new Error('A heredoc cannot be a call argument')
+  if (!IDENT.test(expr.fn)) throw new Error(`Invalid HCL function name "${expr.fn}"`)
   const rendered = expr.args.map((a) => exprLines(a, depth))
+  // `terraform fmt` re-indents the text between two multi-line arguments in a way that is not
+  // worth reproducing: keep to one multi-line argument (build the others with `locals`).
+  if (rendered.filter((lines) => lines.length > 1).length > 1) {
+    throw new Error(`${expr.fn}() takes at most one multi-line argument`)
+  }
   const out: string[] = []
   let current = `${expr.fn}(`
   rendered.forEach((lines, i) => {
@@ -322,7 +333,7 @@ function callLines(expr: Extract<HclExpr, { kind: 'call' }>, depth: number): str
 
 function heredocLines(text: string): string[] {
   const lines = text
-    .replace(/\r\n?/g, '\n')
+    .replace(/\r\n?|\u2028|\u2029/g, '\n')
     .replace(/\n$/, '')
     .split('\n')
     .map((l) => l.replace(/\$\{/g, () => '$${').replace(/%\{/g, () => '%%{'))
@@ -409,7 +420,7 @@ export function printFile(blocks: readonly TfBlock[]): PrintedFile {
   blocks.forEach((block, index) => {
     if (lines.length > 0) lines.push('')
     if (block.comment) {
-      for (const c of block.comment.split(/\r?\n/)) lines.push(`# ${c}`.trimEnd())
+      for (const c of block.comment.split(/\r\n?|\n|\u2028|\u2029/)) lines.push(`# ${c}`.trimEnd())
     }
     const printed = blockLines(block, 0)
     ranges.push({

@@ -102,10 +102,13 @@ export async function exportDesignZipBytes(
   const result = exportDesign(design, options)
   if (!result.ok) throw new ExportRefusedError(result)
   const zip = new JSZip()
-  const folder = zip.folder(zipFolderName(design)) as JSZip
-  // A fixed date keeps the archive byte-identical for the same design.
+  const dir = zipFolderName(design)
+  // A fixed date and no implicit folder entries (jszip stamps those with the current time) keep
+  // the archive byte-identical for the same design.
   const date = new Date(Date.UTC(2026, 0, 1))
-  for (const file of result.files) folder.file(file.path, file.content, { date })
+  for (const file of result.files) {
+    zip.file(`${dir}/${file.path}`, file.content, { date, createFolders: false })
+  }
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
 }
 

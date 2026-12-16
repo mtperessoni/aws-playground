@@ -27,9 +27,10 @@ export const SAFETY_RULES: SafetyRule[] = [
   { id: 'assume-role', pattern: /\bassume_role\b/i },
   { id: 'profile', pattern: /^\s*profile\s*=/im },
   { id: 'shared-credentials', pattern: /\bshared_(?:credentials|config)_files?\b/i },
-  { id: 'literal-password', pattern: /\bpassword\s*=\s*"[^"]/i },
-  // Twelve digits on their own are an AWS account id (in an ARN or anywhere else).
-  { id: 'account-id', pattern: /(?<![\d.\-_a-zA-Z])\d{12}(?![\d.\-_a-zA-Z])/ },
+  { id: 'literal-password', pattern: /(?:password|passwd|secret)\w*\s*=\s*"[^"]/i },
+  // Twelve digits in a row are taken for an AWS account id wherever they sit (an ARN, an ECR
+  // image URI, a bucket name suffix). Blunt on purpose: see ADR-0008.
+  { id: 'account-id', pattern: /(?<!\d)\d{12}(?!\d)/ },
 ]
 
 export function scanForForbidden(files: readonly TfFile[]): SafetyHit[] {

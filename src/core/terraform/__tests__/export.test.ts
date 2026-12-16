@@ -62,10 +62,17 @@ describe('REQ-010.1 zip with a pinned provider', () => {
     expect(AWS_PROVIDER_VERSION).toMatch(/^\d+\.\d+\.\d+$/)
   })
 
-  it('is deterministic: the same design gives the same bytes', async () => {
-    const a = await exportDesignZipBytes(fixtureDesign(), { mappers: fakeMappers })
-    const b = await exportDesignZipBytes(fixtureDesign(), { mappers: fakeMappers })
-    expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true)
+  it('is deterministic: the same design gives the same bytes, whenever it is exported', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-03-01T10:00:00Z'))
+      const a = await exportDesignZipBytes(fixtureDesign(), { mappers: fakeMappers })
+      vi.setSystemTime(new Date('2027-09-09T23:59:59Z'))
+      const b = await exportDesignZipBytes(fixtureDesign(), { mappers: fakeMappers })
+      expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -152,6 +159,33 @@ describe('REQ-010.5 variables with the design values as defaults', () => {
     expect(result.diagnostics.map((x) => x.code)).toContain('region-defaulted')
   })
 
+  it('keeps variables of different nodes apart even when their joined names look alike', () => {
+    const d = fixtureDesign()
+    d.nodes = [
+      node('v1', 'vpc', 'region-1'),
+      node('v2', 'vpc', 'region-1'),
+      d.nodes.find((n) => n.id === 'region-1')!,
+    ]
+    d.nodes[0] = { ...d.nodes[0]!, name: 'web' }
+    d.nodes[1] = { ...d.nodes[1]!, name: 'web_a' }
+    const vpc: TerraformMapper = {
+      componentId: 'vpc',
+      map: (ctx) => [
+        resource('aws_vpc', ctx.name(), {
+          one: ctx.variable({
+            name: ctx.node.id === 'v1' ? 'a_b' : 'b',
+            type: 'string',
+            default: ctx.node.id,
+          }),
+        }),
+      ],
+    }
+    const result = exportDesign(d, { mappers: [...fakeMappers, vpc] })
+    expect(result.ok).toBe(true)
+    const names = [...fileOf(result, 'variables.tf').matchAll(/variable "(\w+)"/g)].map((m) => m[1])
+    expect(names.sort()).toEqual(['region', 'web_a_b', 'web_a_b_2'])
+  })
+
   it('refuses a default that does not fit the declared type', () => {
     const bad: TerraformMapper = {
       componentId: 'vpc',
@@ -186,6 +220,12 @@ describe('REQ-010.6 nothing real in the export', () => {
     ['account id', { owner: str('123456789012') }],
     ['an ARN with an account id', { role: str('arn:aws:iam::123456789012:role/x') }],
     ['a literal password', { password: str('hunter2') }],
+    ['a literal master_password', { master_password: str('hunter2') }],
+    [
+      'an ECR image URI with an account id',
+      { image: str('123456789012.dkr.ecr.us-east-1.amazonaws.com/app:1') },
+    ],
+    ['an account id in a bucket name', { bucket: str('logs-123456789012') }],
   ])('refuses a mapper that leaks %s', (_label, attrs) => {
     const leaky: TerraformMapper = {
       componentId: 'vpc',
@@ -194,6 +234,20 @@ describe('REQ-010.6 nothing real in the export', () => {
     const result = exportDesign(fixtureDesign(), { mappers: [...fakeMappers, leaky] })
     expect(result.ok).toBe(false)
     expect(result.files).toEqual([])
+    expect(result.diagnostics.map((d) => d.code)).toContain('forbidden-content')
+  })
+
+  it('refuses a secret-looking variable that has a default (the default lands in variables.tf)', () => {
+    const leaky: TerraformMapper = {
+      componentId: 'vpc',
+      map: (ctx) => [
+        resource('aws_vpc', ctx.name(), {
+          cidr_block: ctx.variable({ name: 'db_password', type: 'string', default: 'hunter2' }),
+        }),
+      ],
+    }
+    const result = exportDesign(fixtureDesign(), { mappers: [...fakeMappers, leaky] })
+    expect(result.ok).toBe(false)
     expect(result.diagnostics.map((d) => d.code)).toContain('forbidden-content')
   })
 
@@ -310,7 +364,11 @@ describe('REQ-010.2 mapper contract (framework)', () => {
     const result = exportDesign(fixtureDesign(), {
       mappers: [a, ...fakeMappers.filter((m) => m.componentId !== 'vpc')],
     })
-    expect(result.diagnostics.map((d) => d.code)).toContain('dependency-cycle')
+    // A cycle between nodes is reported but does not refuse: terraform validate has the last word.
+    expect(result.ok).toBe(true)
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'dependency-cycle', severity: 'warning' }),
+    )
 
     const twice: TerraformMapper = {
       componentId: 'vpc',

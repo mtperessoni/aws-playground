@@ -83,7 +83,7 @@ Region: taken from the first `region` node (`config.region`, `config.code`, `con
 
 - Structural problems (`checkIntegrity`) -> `ok: false`, `invalid-design` diagnostics.
 - `evaluateDesign` returns blocking findings -> `ok: false`, no files, `violations` lists them (REQ-010.4). Warnings go to `warnings` and do not refuse.
-- Mapper errors, unresolved references, duplicate addresses, dependency cycles, variable conflicts, forbidden blocks or forbidden content -> `ok: false`, no files, `diagnostics` explains. Unmapped components and region defaults are warnings: the export still happens without them.
+- Mapper errors, unresolved references, duplicate addresses, variable conflicts or type mismatches, forbidden blocks, secret-looking variables with a default, or forbidden content in the output -> `ok: false`, no files, `diagnostics` explains. Unmapped components, region defaults and node-level dependency cycles are warnings: the export still happens (a cycle between two nodes can still be a valid Terraform graph, for example two security groups and their rule resources; `terraform validate` has the last word).
 - `exportDesignZip(design)` returns a `Blob` (`application/zip`), rejecting with `ExportRefusedError` (carries the result). The archive is deterministic (fixed timestamps).
 - `downloadTerraformZip(design)` is what the export dialog calls: it downloads through `downloadBlob` or returns the refusal for the dialog to list. The dialog and the code view are not built yet.
 

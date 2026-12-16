@@ -47,6 +47,23 @@ describe('HCL escaping', () => {
     expect(() => num(Number.NaN)).toThrow()
     expect(() => typeExpr('string) } resource "x')).toThrow()
     expect(() => call('bad fn')).toThrow()
+    expect(() => resource('aws_x', 'a', { 'not an attribute': str('x') })).toThrow()
+    // A hand-built node cannot bypass the checks either.
+    expect(() => printExpr({ kind: 'ref', path: 'a}\nresource "x" "y" {' })).toThrow()
+    expect(() => printExpr({ kind: 'call', fn: 'x(', args: [] })).toThrow()
+  })
+
+  it('refuses a call with two multi-line arguments, which fmt would re-indent', () => {
+    const a = obj({ a: num(1) })
+    expect(() => printExpr(call('merge', a, a))).toThrow(/at most one multi-line/)
+    expect(printExpr(call('merge', ref('var.tags'), a))).toBe('merge(var.tags, {\n  a = 1\n})')
+  })
+
+  it('normalises exotic line separators in heredocs and comments', () => {
+    const text = printFile([
+      { ...resource('aws_x', 'a', { p: heredoc('one\u2028two\rthree') }), comment: 'x\u2028y' },
+    ]).text
+    expect(text).toBe('# x\n# y\nresource "aws_x" "a" {\n  p = <<EOT\none\ntwo\nthree\nEOT\n}\n')
   })
 })
 

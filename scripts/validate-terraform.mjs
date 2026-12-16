@@ -32,7 +32,9 @@ const args = process.argv.slice(2)
 const flags = new Set(args.filter((a) => a.startsWith('--') && a !== '--out'))
 const outIndex = args.indexOf('--out')
 const outDir = outIndex >= 0 ? resolve(args[outIndex + 1] ?? '') : undefined
-const inputs = args.filter((a, i) => !a.startsWith('--') && i !== outIndex + 1)
+const inputs = args.filter(
+  (a, i) => !a.startsWith('--') && i !== (outIndex >= 0 ? outIndex + 1 : -1),
+)
 
 if (flags.has('--help')) {
   console.log(
@@ -41,11 +43,14 @@ if (flags.has('--help')) {
   process.exit(0)
 }
 
-/** A clean environment: no AWS credentials or profile can reach Terraform or tflint. */
+/**
+ * A clean environment: no AWS credentials or profile can reach Terraform or tflint, and no TF_*
+ * setting of the developer's shell (CLI args, config file, tokens, workspace) changes the result.
+ */
 function cleanEnv(extra = {}) {
   const env = {}
   for (const [k, v] of Object.entries(process.env)) {
-    if (/^AWS_/i.test(k) || /^TF_VAR_/i.test(k)) continue
+    if (/^AWS_/i.test(k) || /^TF_/i.test(k)) continue
     env[k] = v
   }
   return {
@@ -111,6 +116,8 @@ const server = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
 })
 
+class UsageError extends Error {}
+
 /** @type {{ name: string, design: any, mappers?: any[] }[]} */
 const designs = []
 try {
@@ -126,14 +133,12 @@ try {
   for (const file of inputs) {
     const parsed = parseDesignFile(readFileSync(resolve(file), 'utf8'))
     if (!parsed.ok) {
-      console.error(`${file}: ${parsed.error.message}`)
-      process.exit(2)
+      throw new UsageError(`${file}: ${parsed.error.message}`)
     }
     designs.push({ name: basename(file).replace(/\.[^.]+$/, ''), design: parsed.design })
   }
   if (designs.length === 0) {
-    console.error('Nothing to validate: pass design files or --fixture.')
-    process.exit(2)
+    throw new UsageError('Nothing to validate: pass design files or --fixture.')
   }
 
   const rows = []
@@ -235,6 +240,10 @@ try {
     `${rows.length - failed.length}/${rows.length} designs passed${skipped.length ? `; tflint SKIPPED for ${skipped.length} (not a pass)` : ''}.`,
   )
   process.exitCode = failed.length > 0 ? 1 : 0
+} catch (error) {
+  if (!(error instanceof UsageError)) throw error
+  console.error(error.message)
+  process.exitCode = 2
 } finally {
   await server.close()
   if (!outDir && !flags.has('--keep')) rmSync(work, { recursive: true, force: true })
