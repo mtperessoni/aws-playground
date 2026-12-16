@@ -296,6 +296,11 @@ export interface NodeSeries {
   state: NodeState[]
   /** First time each limit caused errors on this node. */
   firstHits: Record<string, { t: number; cause: ErrorCause }>
+  /**
+   * True when every request reaches this node through a queue. Working at its limit then is the
+   * design doing its job (the queue holds the backlog), so saturation alone is not a failure.
+   */
+  buffered: boolean
   limits: Record<string, LimitInfo>
 }
 

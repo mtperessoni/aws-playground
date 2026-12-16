@@ -16,12 +16,8 @@ describe('REQ-006.5 REQ-006.7 the template hook runs the real engine', () => {
   beforeEach(() => setEngine(undefined))
   afterEach(() => setEngine(undefined))
 
-  // Findings reported to the owner, not fixed here (R-SCOPE-03): the template promises a first
-  // failure the engine's real models do not reproduce yet.
-  const MISMATCH = new Set(['serverless-api', 'async-worker'])
   for (const template of listTemplates()) {
-    const test = MISMATCH.has(template.id) ? it.skip : it
-    test(`REQ-006.7 ${template.id}: the suggested load ends as the template promises`, async () => {
+    it(`REQ-006.7 ${template.id}: the suggested load ends as the template promises`, async () => {
       const run = await runSuggestedLoad(template, template.build())
       expect(run.status).toBe('ran')
       if (run.status === 'ran') expect(run.check.problems).toEqual([])

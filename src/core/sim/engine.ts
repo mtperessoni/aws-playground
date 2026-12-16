@@ -316,6 +316,7 @@ function newNodeSeries(rt: {
     metrics: {},
     state: [],
     firstHits: {},
+    buffered: false,
     limits: rt.instance.limits(),
   }
 }
@@ -484,6 +485,11 @@ export class Simulator {
 
     // A spare Clients node with no connection sends nothing; the rest share the profile.
     for (const rt of this.order) if (rt.isSource && rt.outgoing.length > 0) this.sources.push(rt)
+
+    for (const rt of this.order) {
+      rt.series.buffered =
+        rt.incoming.length > 0 && rt.incoming.every((e) => e.source.instance.async === true)
+    }
 
     // Entry-point timeout: the nearest entry that declares one, else the client's (REQ-004.5).
     for (const rt of this.order) {
@@ -849,8 +855,15 @@ export class Simulator {
       cache: [],
       queue: [],
     }
+    // A queue pointing at another queue is a dead-letter (redrive) link: that queue only receives
+    // the messages that fail processing too often, so normal traffic never flows along it.
+    const deadLetter: EdgeRuntime[] = []
     for (const er of rt.outgoing) {
       const role = er.target.role
+      if (rt.role === 'queue' && role === 'queue') {
+        deadLetter.push(er)
+        continue
+      }
       // What a CDN or a DNS record points at is an origin: one hop, whatever the origin is.
       if (role && CALL_ROLES.has(role) && rt.role !== 'edge') {
         calls[role as 'database' | 'cache' | 'queue'].push(er)
@@ -921,6 +934,10 @@ export class Simulator {
       })
     }
 
+    for (const er of deadLetter) {
+      er.series.rate.push(0)
+      er.series.blocked.push(0)
+    }
     for (const g of groups) {
       for (const fe of g.edges) {
         const flow = forward * g.calls * fe.share
@@ -1018,6 +1035,7 @@ export class Simulator {
         metrics: { processedKbPerS: perS, processedKbTotal: cumulative },
         state: zeros().map(() => 'healthy' as const),
         firstHits: {},
+        buffered: false,
         limits: {},
       }
     }
