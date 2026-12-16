@@ -469,8 +469,35 @@
     "definition": "A Lambda resource that reads from a source such as an SQS queue and invokes your function with batches of items.",
     "url": "https://docs.aws.amazon.com/lambda/latest/dg/invocation-eventsourcemapping.html"
   },
+  "DaemonSet": {
+    "definition": "A Kubernetes object that runs one copy of a pod on every node of a cluster, or on a chosen set of nodes. Agents that read a node's logs and metrics are usually deployed this way.",
+    "url": "https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/"
+  },
+  "Sidecar": {
+    "definition": "A helper container that runs next to the application container in the same pod or ECS task and shares its life cycle. On Fargate, where there are no nodes of yours, an agent runs as a sidecar.",
+    "url": "https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/",
+    "aliases": ["Sidecar container"]
+  },
+  "OpenTelemetry": {
+    "definition": "A vendor-neutral, open standard and set of tools for producing, collecting and exporting logs, metrics and traces. The same instrumentation can send to many backends.",
+    "url": "https://opentelemetry.io/docs/what-is-opentelemetry/",
+    "aliases": ["OTel"]
+  },
+  "OTLP": {
+    "definition": "The OpenTelemetry Protocol: the wire format OpenTelemetry uses to move logs, metrics and traces between an application, a collector and a backend.",
+    "url": "https://opentelemetry.io/docs/specs/otlp/"
+  },
+  "Lambda extension": {
+    "definition": "A companion process that runs in a Lambda function's execution environment, packaged as a layer. Monitoring vendors use it to collect telemetry from the function without changing its code.",
+    "url": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-extensions.html",
+    "aliases": ["Lambda extensions"]
+  },
+  "Fargate": {
+    "definition": "Serverless compute for containers: you set the CPU and memory of a task or pod and AWS runs it without servers of yours to manage.",
+    "url": "https://docs.aws.amazon.com/eks/latest/userguide/fargate.html"
+  },
   "Pod": {
-    "definition": "The smallest unit Kubernetes runs: one or more containers that share a network address and storage. A Deployment creates and replaces pods for you; pods are disposable.",
+    "definition": "The smallest unit Kubernetes runs: one or more containers that share a network address. On EKS each pod takes an address from a VPC subnet.",
     "url": "https://kubernetes.io/docs/concepts/workloads/pods/",
     "aliases": ["Pods"]
   },
@@ -515,40 +542,69 @@
     "aliases": ["HPA", "Horizontal Pod Autoscaling"]
   },
   "Task definition": {
-    "definition": "The JSON blueprint of an Amazon ECS workload: its containers, images, CPU, memory, network mode and the capacity it runs on. Each change registers a new revision of its family.",
-    "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definitions.html",
-    "aliases": ["Task definitions", "ECS task definition"]
+    "definition": "The blueprint of an ECS application: its containers, CPU and memory, network mode and launch type.",
+    "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+    "aliases": ["Task definitions"]
   },
   "ECS service": {
-    "definition": "The Amazon ECS scheduler that keeps a desired number of tasks of one task definition running in a cluster and replaces tasks that fail or stop.",
-    "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_services.html",
-    "aliases": ["ECS services"]
+    "definition": "An ECS object that keeps a set number of copies of a task running, replaces tasks that stop, and can register them with a load balancer.",
+    "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_services.html"
   },
-  "DaemonSet": {
-    "definition": "A Kubernetes object that runs one copy of a pod on every node of a cluster, or on a chosen set of nodes. Agents that read a node's logs and metrics are usually deployed this way.",
-    "url": "https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/"
+  "Kubernetes": {
+    "definition": "An open source system that runs containers across a group of machines. You describe what you want (how many copies of an app, how to reach them) and the system keeps the cluster matching it.",
+    "url": "https://kubernetes.io/docs/concepts/overview/",
+    "aliases": ["K8s"]
   },
-  "Sidecar": {
-    "definition": "A helper container that runs next to the application container in the same pod or ECS task and shares its life cycle. On Fargate, where there are no nodes of yours, an agent runs as a sidecar.",
-    "url": "https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/",
-    "aliases": ["Sidecar container"]
+  "EKS": {
+    "definition": "Amazon Elastic Kubernetes Service: AWS runs the Kubernetes control plane for you, and your pods run on nodes you choose or on Fargate.",
+    "url": "https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html",
+    "aliases": ["Amazon EKS"]
   },
-  "OpenTelemetry": {
-    "definition": "A vendor-neutral, open standard and set of tools for producing, collecting and exporting logs, metrics and traces. The same instrumentation can send to many backends.",
-    "url": "https://opentelemetry.io/docs/what-is-opentelemetry/",
-    "aliases": ["OTel"]
+  "ECS": {
+    "definition": "Amazon Elastic Container Service: an AWS-native service that runs and scales containers described by task definitions, on Fargate or on EC2 instances.",
+    "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/Welcome.html",
+    "aliases": ["Amazon ECS"]
   },
-  "OTLP": {
-    "definition": "The OpenTelemetry Protocol: the wire format OpenTelemetry uses to move logs, metrics and traces between an application, a collector and a backend.",
-    "url": "https://opentelemetry.io/docs/specs/otlp/"
+  "Control plane": {
+    "definition": "The part of Kubernetes that stores the desired state of the cluster and decides where pods run. EKS operates it for you; your nodes talk to it over network interfaces in your subnets.",
+    "url": "https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html"
   },
-  "Lambda extension": {
-    "definition": "A companion process that runs in a Lambda function's execution environment, packaged as a layer. Monitoring vendors use it to collect telemetry from the function without changing its code.",
-    "url": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-extensions.html",
-    "aliases": ["Lambda extensions"]
+  "Node": {
+    "definition": "A machine that runs pods. On EKS a node is an EC2 instance, or a Fargate microVM that holds a single pod.",
+    "url": "https://docs.aws.amazon.com/eks/latest/userguide/eks-compute.html",
+    "aliases": ["Nodes", "Worker node"]
   },
-  "Fargate": {
-    "definition": "A way to run containers on Amazon ECS or Amazon EKS without managing the servers. Each task or pod gets its own compute, so there is no node of yours to install an agent on.",
-    "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html"
+  "Managed node group": {
+    "definition": "A group of EC2 worker nodes that EKS creates, updates and drains for you inside an Auto Scaling group that spans the subnets you pick.",
+    "url": "https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html",
+    "aliases": ["Node group", "Managed node groups"]
+  },
+  "Fargate profile": {
+    "definition": "An EKS setting that names which pods (by namespace and labels) run on Fargate, and the private subnets they use.",
+    "url": "https://docs.aws.amazon.com/eks/latest/userguide/fargate-profile.html",
+    "aliases": ["Fargate profiles"]
+  },
+  "Ingress": {
+    "definition": "A Kubernetes object that routes HTTP requests by host and path to Services. On EKS the AWS Load Balancer Controller turns each Ingress into an Application Load Balancer.",
+    "url": "https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html"
+  },
+  "AWS Load Balancer Controller": {
+    "definition": "A controller you install in an EKS cluster. It watches Ingress and Service objects and creates the matching Application and Network Load Balancers.",
+    "url": "https://docs.aws.amazon.com/eks/latest/userguide/aws-load-balancer-controller.html",
+    "aliases": ["Load Balancer Controller"]
+  },
+  "Amazon VPC CNI": {
+    "definition": "The Kubernetes networking plugin of EKS: it attaches network interfaces to a node and hands their VPC addresses to pods, so pods live directly on your subnets.",
+    "url": "https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html",
+    "aliases": ["VPC CNI"]
+  },
+  "Launch type": {
+    "definition": "Where an ECS task runs: on Fargate, where AWS owns the servers, or on EC2 container instances that you manage.",
+    "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/clusters.html",
+    "aliases": ["Launch types"]
+  },
+  "awsvpc": {
+    "definition": "The ECS network mode that gives every task its own network interface and private address in your subnet. Fargate tasks must use it.",
+    "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-task-networking.html"
   }
 }
