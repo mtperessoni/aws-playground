@@ -211,7 +211,14 @@ function Manifests({
   )
 }
 
-function Body({ clusterId }: { clusterId: string }) {
+function Body({
+  clusterId,
+  onEditing,
+}: {
+  clusterId: string
+  /** Tells the window a form is open: the view must not jump to another cluster under it. */
+  onEditing: (editing: boolean) => void
+}) {
   const design = useDesignStore((s) => s.design)
   const node = design.nodes.find((n) => n.id === clusterId)
   const [editor, setEditor] = useState<EditorState | null>(null)
@@ -219,6 +226,11 @@ function Body({ clusterId }: { clusterId: string }) {
   const [namespace, setNamespace] = useState('default')
   const [removing, setRemoving] = useState<string | null>(null)
   const findings = useMemo(() => workloadFindings(design), [design])
+  const editingNow = editor !== null
+  useEffect(() => {
+    onEditing(editingNow)
+    return () => onEditing(false)
+  }, [editingNow, onEditing])
   // The cluster was switched: leave a form that belonged to the old one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `clusterId` is the trigger
   useEffect(() => setEditor(null), [clusterId])
@@ -358,9 +370,11 @@ export function ClusterViewDialog() {
   const selection = useSelectionStore((s) => s.nodeIds)
   const selected = selectedCluster(design, selection)
   const [pinned, setPinned] = useState<string | null>(null)
+  // While a form is open the view keeps its cluster: selecting another node must not drop the draft.
+  const [editing, setEditing] = useState(false)
   useEffect(() => {
-    if (open && selected) setPinned(selected.id)
-  }, [open, selected])
+    if (open && selected && !editing) setPinned(selected.id)
+  }, [open, selected, editing])
   const node = open ? design.nodes.find((n) => n.id === pinned) : undefined
   const cluster = isClusterNode(node) ? node : undefined
   return (
@@ -398,7 +412,7 @@ export function ClusterViewDialog() {
           onFocusOutside={(e) => e.preventDefault()}
         >
           {cluster ? (
-            <Body clusterId={cluster.id} />
+            <Body clusterId={cluster.id} onEditing={setEditing} />
           ) : (
             <EmptyState
               title={t('empty.title', 'No cluster selected')}

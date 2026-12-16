@@ -33,6 +33,8 @@ export interface IntFieldProps {
   error?: string | undefined
   hideLabel?: boolean
   className?: string
+  /** False for a box that may stay empty (a resource limit). */
+  required?: boolean
 }
 
 const show = (n: number) => (Number.isNaN(n) ? '' : String(n))
@@ -49,6 +51,7 @@ export function IntField({
   error,
   hideLabel,
   className,
+  required = true,
 }: IntFieldProps) {
   const clamp = (n: number) => Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(min ?? 0, n))
   const step = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -64,7 +67,7 @@ export function IntField({
       error={error}
       hideLabel={hideLabel}
       className={className}
-      required
+      required={required}
     >
       <Input
         mono
@@ -323,9 +326,13 @@ function PairRows({
   const [rows, setRows] = useState<Row[]>(() => Object.entries(value).map(([k, v]) => make(k, v)))
   const toMap = (list: Row[]) =>
     Object.fromEntries(list.filter((r) => r.key !== '').map((r) => [r.key, r.val]))
-  // The map changed from outside (a picker beside the rows, undo): show it.
-  if (JSON.stringify(toMap(rows)) !== JSON.stringify(value))
+  // The map changed from outside (a picker beside the rows, undo): show it. Rows with an empty key
+  // are not part of the map, so they are left out of the comparison too (no render loop).
+  const shown = Object.fromEntries(Object.entries(value).filter(([k]) => k !== ''))
+  if (JSON.stringify(toMap(rows)) !== JSON.stringify(shown))
     setRows(Object.entries(value).map(([k, v]) => make(k, v)))
+  const keys = rows.map((r) => r.key).filter((k) => k !== '')
+  const duplicate = keys.find((k, i) => keys.indexOf(k) !== i)
   const emit = (list: Row[]) => {
     setRows(list)
     onChange(toMap(list))
@@ -337,7 +344,19 @@ function PairRows({
       legend={legend}
       addLabel={t('addItem', 'Add {{item}}', { item: itemName })}
       onAdd={() => emit([...rows, make('', '')])}
-      error={error}
+      error={
+        error ??
+        (duplicate
+          ? t(
+              'pair.duplicate',
+              '{{item}} key "{{key}}" is listed twice; only the last value is kept',
+              {
+                item: itemName,
+                key: duplicate,
+              },
+            )
+          : undefined)
+      }
       help={help}
     >
       {rows.map((r, i) => (

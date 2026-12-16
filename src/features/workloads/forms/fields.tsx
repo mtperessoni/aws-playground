@@ -114,6 +114,7 @@ export function DeploymentFields({ draft, set, err, cluster }: FieldsProps<Deplo
       min={1}
       value={limits[key] ?? Number.NaN}
       help={t('limit.help', 'Leave empty for no limit')}
+      required={false}
       onChange={(v) => {
         const { [key]: _drop, ...rest } = limits
         set({
@@ -257,7 +258,7 @@ function SelectorPicker({
   value: Record<string, string>
   onChange: (value: Record<string, string>) => void
 }) {
-  const choices = selectorChoices(cluster, namespace)
+  const choices = selectorChoices(cluster, namespace).filter((c) => c.key !== '')
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-1 text-sm font-medium leading-5 text-fg">
@@ -594,7 +595,7 @@ export function HpaFields({ draft, set, err, cluster }: FieldsProps<Hpa>) {
           value={draft.minReplicas}
           min={1}
           onChange={(minReplicas) => set({ minReplicas })}
-          error={err('replicas')}
+          error={err('replicas', 'minReplicas')}
         />
         <IntField
           label={t('hpa.max', 'Max replicas')}
@@ -619,6 +620,10 @@ export function HpaFields({ draft, set, err, cluster }: FieldsProps<Hpa>) {
 }
 
 // ----------------------------------------------------------------------------- ECS
+
+/** The list plus the current value, so a loaded value the list does not know still shows. */
+const withCurrent = (values: string[], current: string) =>
+  values.includes(current) ? values : [...values, current]
 
 const fargateMemories = (cpu: number): readonly number[] => FARGATE_SIZES[cpu] ?? []
 
@@ -671,7 +676,7 @@ export function TaskDefinitionFields({ draft, set, err }: FieldsProps<EcsTaskDef
             <SelectField
               label={t('ecs.cpu', 'CPU (units)')}
               value={String(draft.cpu)}
-              options={opt(Object.keys(FARGATE_SIZES))}
+              options={opt(withCurrent(Object.keys(FARGATE_SIZES), String(draft.cpu)))}
               onChange={(v) => {
                 const cpu = Number(v)
                 const memories = fargateMemories(cpu)
@@ -686,8 +691,11 @@ export function TaskDefinitionFields({ draft, set, err }: FieldsProps<EcsTaskDef
             <SelectField
               label={t('ecs.memory', 'Memory (MiB)')}
               value={String(draft.memory)}
-              options={opt(fargateMemories(draft.cpu).map(String))}
+              options={opt(
+                withCurrent(fargateMemories(draft.cpu).map(String), String(draft.memory)),
+              )}
               onChange={(v) => set({ memory: Number(v) })}
+              error={err('memory')}
               help={t('ecs.memory.help', 'Fargate offers fixed pairs of CPU and memory')}
             />
           </>
@@ -705,6 +713,7 @@ export function TaskDefinitionFields({ draft, set, err }: FieldsProps<EcsTaskDef
               label={t('ecs.memory', 'Memory (MiB)')}
               value={draft.memory}
               min={1}
+              error={err('memory')}
               onChange={(memory) => set({ memory })}
             />
           </>

@@ -49,7 +49,7 @@ async function drop(page: Page, id: string, to: Pt, expectedCount: number) {
 }
 
 /** Region > VPC > two AZs with a subnet each > an EKS cluster in the VPC with a node group. */
-async function buildClusterScene(page: Page) {
+async function buildClusterScene(page: Page, type: 'eks-cluster' | 'ecs-cluster' = 'eks-cluster') {
   await openApp(page)
   const canvas = await box(page.getByTestId('canvas'))
   await drop(page, 'region', at(canvas, 0.5, 0.5), 1)
@@ -61,12 +61,8 @@ async function buildClusterScene(page: Page) {
   await drop(page, 'subnet', at(await box(node(page, 'az').first()), 0.5, 0.5), 1)
   await drop(page, 'subnet', at(await box(node(page, 'az').nth(1)), 0.5, 0.5), 2)
   const vpcNow = await box(node(page, 'vpc'))
-  await drop(
-    page,
-    'eks-cluster',
-    { x: vpcNow.x + vpcNow.width * 0.5, y: vpcNow.y + vpcNow.height - 30 },
-    1,
-  )
+  await drop(page, type, { x: vpcNow.x + vpcNow.width * 0.5, y: vpcNow.y + vpcNow.height - 30 }, 1)
+  if (type === 'ecs-cluster') return
   // A node group goes into the selected cluster: select it, then press Enter on the palette item.
   await selectCluster(page)
   const item = page.locator('[data-component="eks-node-group"]')
@@ -79,14 +75,14 @@ async function buildClusterScene(page: Page) {
 const view = (page: Page) => page.getByRole('dialog', { name: /^Inside / })
 const edit = (page: Page) => page.getByRole('group', { name: 'Edit' })
 
-async function selectCluster(page: Page) {
-  const b = await box(node(page, 'eks-cluster'))
+async function selectCluster(page: Page, type = 'eks-cluster') {
+  const b = await box(node(page, type))
   // The empty bottom strip of the container: a click that selects the cluster, not a child.
   await page.mouse.click(b.x + b.width / 2, b.y + b.height - 8)
 }
 
-async function openClusterView(page: Page) {
-  await selectCluster(page)
+async function openClusterView(page: Page, type = 'eks-cluster') {
+  await selectCluster(page, type)
   await edit(page).getByRole('button', { name: 'Open cluster view' }).click()
   await expect(view(page)).toBeVisible()
 }
@@ -222,6 +218,27 @@ test.describe('workload editor (PRD-008)', () => {
     await expect(node(page, 'eks-cluster')).toHaveCount(1)
     await openClusterView(page)
     await expect(view(page).getByTestId('pod')).toHaveCount(3)
+  })
+
+  test('REQ-008.9 an ECS task definition and service are created, tasks drawn and the JSON shown', async ({
+    page,
+  }) => {
+    await buildClusterScene(page, 'ecs-cluster')
+    await openClusterView(page, 'ecs-cluster')
+    const dialog = view(page)
+    await dialog.getByRole('button', { name: 'Add task definition' }).click()
+    await dialog.getByRole('textbox', { name: 'Family', exact: true }).fill('orders')
+    await expect(dialog.getByTestId('manifest-text')).toContainText('"family": "orders"')
+    await dialog.getByRole('button', { name: 'Create task definition' }).click()
+    await dialog.getByRole('button', { name: 'Add ECS service' }).click()
+    await dialog.getByRole('spinbutton', { name: 'Desired count', exact: true }).fill('3')
+    await expect(dialog.getByTestId('manifest-text')).toContainText('"desiredCount": 3')
+    await dialog.getByRole('button', { name: 'Create ECS service' }).click()
+    await expect(dialog.getByTestId('task')).toHaveCount(3)
+    await dialog.getByRole('tab', { name: 'Manifests' }).click()
+    await expect(
+      dialog.getByRole('region', { name: 'Task definition orders (JSON)', exact: true }),
+    ).toContainText('"requiresCompatibilities"')
   })
 
   for (const theme of ['light', 'dark'] as const) {

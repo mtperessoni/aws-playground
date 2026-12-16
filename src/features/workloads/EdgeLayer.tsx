@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { type EdgeKind, edgeStyle } from '@/ui'
 
 /**
@@ -58,23 +58,30 @@ export function EdgeLayer({
   const [placed, setPlaced] = useState<Placed[]>([])
   const signature = JSON.stringify(edges)
 
-  // Measure after every render (cheap, and a card may have grown); only state that changed is set.
+  const run = () => {
+    const el = root.current
+    if (!el) return
+    const next = measure(el, JSON.parse(signature) as DrawnEdge[])
+    setPlaced((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+  }
+  const latest = useRef(run)
+  latest.current = run
+
+  // Measure after every render (a card may have grown); only a changed result is stored.
+  useEffect(run)
+  // One observer for the life of the layer: the container resized, or the window did.
   useEffect(() => {
     const el = root.current
     if (!el) return
-    const run = () => {
-      const next = measure(el, JSON.parse(signature) as DrawnEdge[])
-      setPlaced((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
-    }
-    run()
-    const observer = new ResizeObserver(run)
+    const observer = new ResizeObserver(() => latest.current())
     observer.observe(el)
-    window.addEventListener('resize', run)
+    const onResize = () => latest.current()
+    window.addEventListener('resize', onResize)
     return () => {
       observer.disconnect()
-      window.removeEventListener('resize', run)
+      window.removeEventListener('resize', onResize)
     }
-  })
+  }, [root])
 
   return (
     <svg

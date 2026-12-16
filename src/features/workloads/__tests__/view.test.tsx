@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { useSelectionStore } from '@/core/shell/selectionStore'
 import { useShellStore } from '@/core/shell/shellStore'
 import { useDesignStore } from '@/core/store/designStore'
-import { readWorkloadsSafe } from '@/modules/workloads'
+import { asRecipe, readWorkloadsSafe, removeObject } from '@/modules/workloads'
 import { add } from '@/modules/workloads/testing'
 import { CLUSTER_VIEW_DIALOG } from '../ClusterViewDialog'
 import { watchClusterNodes } from '../cleanup'
@@ -148,6 +148,43 @@ describe('cluster view', () => {
     expect(text).toContain('---\n')
   })
 
+  it('REQ-008.2 a form keeps its cluster when another node is selected, and a removed object cannot be re-created', async () => {
+    const user = openView(withWebApp())
+    await user.click(button('Edit Deployment web'))
+    act(() => useSelectionStore.getState().select({ nodeIds: [ECS] }))
+    expect(screen.getByRole('dialog', { name: 'Inside prod-eks' })).toBeInTheDocument()
+    expect(screen.getByRole('form', { name: 'Edit Deployment' })).toBeInTheDocument()
+    // Something (Undo, say) removes the Deployment while its form is open.
+    act(() => {
+      useDesignStore
+        .getState()
+        .commit(asRecipe((d) => removeObject(d, EKS, 'deployment', 'dep-web')))
+    })
+    expect(screen.getByText('This Deployment was removed')).toBeInTheDocument()
+    expect(button('Save changes')).toBeDisabled()
+    expect(workloads().deployments).toHaveLength(0)
+  })
+
+  it('REQ-008.2 a stored selector with an empty key does not break the Service form', async () => {
+    const odd = withWebApp()
+    const raw = JSON.parse(JSON.stringify(odd.extensions.workloads))
+    raw.clusters[EKS].services[0].selector = { '': 'x', app: 'web' }
+    const user = openView({ ...odd, extensions: { ...odd.extensions, workloads: raw } })
+    await user.click(button('Edit Service web'))
+    // Both rows are shown (the empty key included) and the form still works.
+    expect(screen.getByRole('textbox', { name: 'label 2 key' })).toHaveValue('app')
+    await user.click(button('Add label'))
+    expect(screen.getByRole('textbox', { name: 'label 3 key' })).toBeInTheDocument()
+  })
+
+  it('REQ-008.2 two rows with one key are reported, not silently merged', async () => {
+    const user = openView(clusters())
+    await user.click(button('Add Deployment'))
+    await user.click(button('Add label'))
+    await user.type(screen.getByRole('textbox', { name: 'label 2 key' }), 'app')
+    expect(screen.getByText(/key "app" is listed twice/)).toBeInTheDocument()
+  })
+
   it('REQ-008.1 the "Open cluster view" button is enabled for a cluster and opens the view', async () => {
     loadDesign(clusters(), EKS)
     const Button = contributions.toolbar?.[0]?.component
@@ -209,6 +246,15 @@ describe('deleting a cluster node', () => {
       const orphan = withWebApp()
       orphan.nodes = orphan.nodes.filter((n) => n.id !== EKS)
       loadDesign(orphan)
+      await flush()
+      expect(Object.keys(readWorkloadsSafe(design()).clusters)).toEqual([EKS])
+      // Same for a file with the same id as the design that was open (a re-open): `load` is not a delete.
+      const reopened = withWebApp()
+      loadDesign(reopened)
+      loadDesign({
+        ...reopened,
+        nodes: reopened.nodes.filter((n) => n.id !== EKS && n.parentId !== EKS),
+      })
       await flush()
       expect(Object.keys(readWorkloadsSafe(design()).clusters)).toEqual([EKS])
     } finally {

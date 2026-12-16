@@ -36,6 +36,8 @@ export function watchClusterNodes(): () => void {
     const stale = orphanedClusters(prev.design, state.design)
     if (stale.length === 0) return
     queueMicrotask(() => {
+      // `load` (open a file, a template) clears the history: that is not a deletion on the canvas.
+      if (useDesignStore.temporal.getState().pastStates.length === 0) return
       const current = useDesignStore.getState().design
       const ids = stale.filter((id) => id in readWorkloadsSafe(current).clusters)
       if (ids.length === 0 || ids.some((id) => current.nodes.some((n) => n.id === id))) return

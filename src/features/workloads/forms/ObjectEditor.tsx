@@ -88,7 +88,7 @@ const SPECS: Record<WorkloadKind, Spec> = {
   taskDefinition: {
     noun: 'task definition',
     lessonId: LESSON_IDS.ecsTask,
-    claimed: ['family', 'image', 'cpu', 'resources', 'containerPort', 'networkMode'],
+    claimed: ['family', 'image', 'cpu', 'memory', 'resources', 'containerPort', 'networkMode'],
     Fields: TaskDefinitionFields as unknown as ComponentType<FieldsProps<never>>,
   },
   ecsService: {
@@ -150,7 +150,10 @@ export function ObjectEditor({
   )
   const set = (patch: Partial<KindMap[WorkloadKind]>) =>
     setDraft((d) => ({ ...d, ...patch }) as KindMap[WorkloadKind])
-  const editing = existing !== undefined
+  // Edit mode follows the id asked for, not whether the object still exists: if it is removed while
+  // the form is open (Undo), the form must not quietly create it again.
+  const editing = editingId !== undefined
+  const gone = editing && existing === undefined
   const unreadable = workloadsProblem(design)
 
   const issues = useMemo(() => {
@@ -167,7 +170,11 @@ export function ObjectEditor({
       ...new Set(
         issues
           .filter((i) => fields.includes(i.field.split('.')[0] ?? i.field))
-          .map((i) => i.detail),
+          .map((i) =>
+            /expected (number|int)/i.test(i.detail)
+              ? t('required', 'Enter a whole number')
+              : i.detail,
+          ),
       ),
     ].join('. ')
     return text === '' ? undefined : text
@@ -176,7 +183,7 @@ export function ObjectEditor({
 
   // What the rules will say about this object once it is in the design.
   const findings = useMemo(() => {
-    if (issues.length > 0 || unreadable) return []
+    if (issues.length > 0 || unreadable || gone) return []
     try {
       const { id, ...rest } = draft
       const r = editing
@@ -186,7 +193,7 @@ export function ObjectEditor({
     } catch {
       return []
     }
-  }, [design, clusterId, kind, draft, editing, issues.length, unreadable])
+  }, [design, clusterId, kind, draft, editing, issues.length, unreadable, gone])
 
   const manifest = useMemo(() => {
     try {
@@ -198,7 +205,7 @@ export function ObjectEditor({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (issues.length > 0 || unreadable) return
+    if (issues.length > 0 || unreadable || gone) return
     const { id, ...rest } = draft
     useDesignStore
       .getState()
@@ -219,7 +226,7 @@ export function ObjectEditor({
 
   const { Fields } = spec
   const name = 'family' in draft ? draft.family : 'name' in draft ? draft.name : ''
-  const blocked = issues.length > 0 || Boolean(unreadable)
+  const blocked = issues.length > 0 || Boolean(unreadable) || gone
   return (
     <div className="grid min-h-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
       <form
@@ -240,6 +247,14 @@ export function ObjectEditor({
           </h3>
           <LessonButton lessonId={spec.lessonId} label={spec.noun} />
         </header>
+        {gone ? (
+          <Callout tone="warn" title={t('gone', 'This {{noun}} was removed', { noun: spec.noun })}>
+            {t(
+              'gone.help',
+              'Something removed it while the form was open (Undo, for example). Cancel to go back.',
+            )}
+          </Callout>
+        ) : null}
         {unreadable ? (
           <Callout tone="block" title={t('unreadable', 'The workloads data cannot be read')}>
             {unreadable}
@@ -282,7 +297,7 @@ export function ObjectEditor({
         <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
           {blocked ? (
             <p id="workload-form-blocked" className="mr-auto text-xs text-fg-muted">
-              {t('blocked', 'Fix the marked fields to continue.')}
+              {gone ? '' : t('blocked', 'Fix the marked fields to continue.')}
             </p>
           ) : null}
           <Button variant="secondary" onClick={onClose}>

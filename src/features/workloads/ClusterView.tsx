@@ -397,9 +397,10 @@ function IngressCard({
         aria-label={t('rules.of', 'Rules of {{name}}', { name: i.name })}
         className="flex flex-col gap-1"
       >
-        {backends.map((b) => (
+        {backends.map((b, n) => (
           <li
-            key={`${b.host ?? ''}${b.path}:${b.serviceName}:${b.servicePort}`}
+            // biome-ignore lint/suspicious/noArrayIndexKey: the same rule may be listed twice; the index keeps keys unique
+            key={`${n}:${b.host ?? ''}${b.path}:${b.serviceName}:${b.servicePort}`}
             data-testid="ingress-rule"
             className="font-mono text-xs text-fg"
           >
@@ -462,11 +463,16 @@ function HpaCard({
 /** The lines of one namespace. */
 export function edgesOfNamespace(cluster: ClusterWorkloads, ns: string): DrawnEdge[] {
   const edges: DrawnEdge[] = []
+  const used = new Set<string>()
   for (const i of cluster.ingresses.filter((x) => x.namespace === ns))
     for (const b of backendsOf(cluster, i)) {
       if (!b.service) continue
+      // The same rule listed twice would give two lines with one id.
+      let id = `${i.id}->${b.service.id}:${b.host ?? ''}${b.path}`
+      while (used.has(id)) id += '+'
+      used.add(id)
       edges.push({
-        id: `${i.id}->${b.service.id}:${b.host ?? ''}${b.path}`,
+        id,
         from: `ing:${i.id}`,
         to: `svc:${b.service.id}`,
         kind: 'traffic',
@@ -689,7 +695,11 @@ function EcsServiceCard({
         {t('ecs.desiredCount', 'desired count {{count}}', { count: s.desiredCount })}
       </p>
       <div className="rounded-md border border-dashed border-border-strong p-2">
-        {s.desiredCount === 0 ? (
+        {!td ? (
+          <p className="text-xs text-fg-muted">
+            {t('tasks.noDefinition', 'No tasks can start: the service has no task definition')}
+          </p>
+        ) : s.desiredCount === 0 ? (
           <p className="text-xs text-fg-muted">{t('tasks.none', 'No tasks: desired count is 0')}</p>
         ) : (
           <ul
