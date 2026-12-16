@@ -183,10 +183,10 @@ test.describe('lessons panel', () => {
 
     await expect(panel(page).getByRole('heading', { level: 2, name: 'EC2 instance' })).toBeVisible()
     // The rule (svc.ec2.in-subnet) names the section that explains it.
-    const section = panel(page).locator('[data-section="how-it-works"]')
+    const section = panel(page).locator('[data-section="common-mistakes"]')
     await expect(section).toHaveAttribute('data-highlighted', 'true')
     await expect(section.getByText('Linked section')).toBeVisible()
-    await expect(section.getByRole('heading', { name: /How it works/ })).toBeInViewport()
+    await expect(section.getByRole('heading', { name: /Common mistakes/ })).toBeInViewport()
     // Only the panel scrolled: the top bar and the panel tabs are where they were.
     await expect(page.getByRole('banner')).toBeInViewport({ ratio: 1 })
     await expect(page.getByRole('tab', { name: 'Lessons' })).toBeInViewport({ ratio: 0.9 })

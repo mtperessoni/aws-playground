@@ -76,7 +76,7 @@ const placements: PlacementSpec[] = [
     why: 'An instance gets its network interface and private IP address from one subnet, and a subnet lives in one Availability Zone. A VPC or a Region has no address space to give it.',
     req: 'REQ-003.3',
     docUrl: `${AWS}/AWSEC2/latest/UserGuide/using-vpc.html`,
-    lesson: { lessonId: 'ec2', section: 'how-it-works' },
+    lesson: { lessonId: 'ec2', section: 'common-mistakes' },
   },
   {
     id: 'svc.asg.in-vpc',
@@ -86,7 +86,7 @@ const placements: PlacementSpec[] = [
     why: 'A group spreads its instances over the subnets you choose, in several Availability Zones of one VPC. It belongs to the VPC and lists its subnets; it is not placed in a single subnet.',
     req: 'REQ-003.3',
     docUrl: `${AWS}/autoscaling/ec2/userguide/auto-scaling-benefits.html`,
-    lesson: { lessonId: 'auto-scaling-group', section: 'how-it-works' },
+    lesson: { lessonId: 'auto-scaling-group', section: 'common-mistakes' },
   },
   {
     id: 'svc.alb.in-vpc',
@@ -96,7 +96,7 @@ const placements: PlacementSpec[] = [
     why: 'A load balancer runs one node in each Availability Zone it is enabled for, so it spans several subnets. It belongs to the VPC and lists its subnets.',
     req: 'REQ-003.4',
     docUrl: `${AWS}/elasticloadbalancing/latest/application/application-load-balancers.html`,
-    lesson: { lessonId: 'alb', section: 'how-it-works' },
+    lesson: { lessonId: 'alb', section: 'common-mistakes' },
   },
   {
     id: 'svc.nlb.in-vpc',
@@ -106,7 +106,7 @@ const placements: PlacementSpec[] = [
     why: 'A load balancer runs one node in each Availability Zone it is enabled for, so it can span several subnets. It belongs to the VPC and lists its subnets.',
     req: 'REQ-003.5',
     docUrl: `${AWS}/elasticloadbalancing/latest/network/network-load-balancers.html`,
-    lesson: { lessonId: 'nlb', section: 'how-it-works' },
+    lesson: { lessonId: 'nlb', section: 'common-mistakes' },
   },
   {
     id: 'svc.rds.in-subnet',
@@ -116,7 +116,7 @@ const placements: PlacementSpec[] = [
     why: "RDS picks a subnet and an IP address from the DB subnet group and runs the instance in that subnet's Availability Zone. Place the instance in one of the group's subnets.",
     req: 'REQ-003.6',
     docUrl: `${AWS}/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html`,
-    lesson: { lessonId: 'rds', section: 'how-it-works' },
+    lesson: { lessonId: 'rds', section: 'common-mistakes' },
   },
   {
     id: 'svc.elasticache.in-subnet',
@@ -126,7 +126,7 @@ const placements: PlacementSpec[] = [
     why: 'A node-based ElastiCache cluster in a VPC takes its addresses from a subnet group. It cannot exist outside a VPC, so place it in a subnet of the group.',
     req: 'REQ-003.7',
     docUrl: `${AWS}/AmazonElastiCache/latest/dg/SubnetGroups.html`,
-    lesson: { lessonId: 'elasticache', section: 'how-it-works' },
+    lesson: { lessonId: 'elasticache', section: 'common-mistakes' },
   },
   {
     id: 'svc.s3.regional',
@@ -136,7 +136,7 @@ const placements: PlacementSpec[] = [
     why: 'A bucket is a regional resource you reach through S3 endpoints; it is not part of a VPC or a subnet. A VPC reaches S3 through a gateway endpoint or the internet.',
     req: 'REQ-003.8',
     docUrl: `${AWS}/AmazonS3/latest/userguide/creating-buckets-s3.html`,
-    lesson: { lessonId: 's3', section: 'how-it-works' },
+    lesson: { lessonId: 's3', section: 'common-mistakes' },
   },
   {
     id: 'svc.dynamodb.regional',
@@ -146,7 +146,7 @@ const placements: PlacementSpec[] = [
     why: 'A table is a regional resource reached through the DynamoDB regional endpoint; it is not part of a VPC or a subnet.',
     req: 'REQ-003.8',
     docUrl: `${AWS}/general/latest/gr/ddb.html`,
-    lesson: { lessonId: 'dynamodb', section: 'how-it-works' },
+    lesson: { lessonId: 'dynamodb', section: 'common-mistakes' },
   },
   {
     id: 'svc.sqs.regional',
@@ -156,7 +156,7 @@ const placements: PlacementSpec[] = [
     why: 'A queue is a regional resource reached through the SQS regional endpoint; it is not part of a VPC or a subnet.',
     req: 'REQ-003.8',
     docUrl: `${AWS}/general/latest/gr/sqs-service.html`,
-    lesson: { lessonId: 'sqs', section: 'how-it-works' },
+    lesson: { lessonId: 'sqs', section: 'common-mistakes' },
   },
   {
     id: 'svc.api-gateway.regional',
@@ -166,7 +166,7 @@ const placements: PlacementSpec[] = [
     why: 'An API is a regional resource with its own regional endpoint (edge-optimized APIs add CloudFront in front); it is not part of a VPC or a subnet.',
     req: 'REQ-003.8',
     docUrl: `${AWS}/general/latest/gr/apigateway.html`,
-    lesson: { lessonId: 'api-gateway', section: 'how-it-works' },
+    lesson: { lessonId: 'api-gateway', section: 'common-mistakes' },
   },
   {
     id: 'svc.lambda.placement',
