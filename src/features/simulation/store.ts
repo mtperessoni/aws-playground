@@ -259,14 +259,24 @@ export const useSimStore = create<SimState>()((set, get) => ({
 }))
 
 /**
- * The design changed (an edit, undo, a file opened): the overlay no longer matches the canvas, so
- * playback pauses and the overlay clears. The charts keep the last run, marked as out of date, so
- * the learner can pin it as the baseline before running the changed design (REQ-004.14).
+ * Run state belongs to one design, keyed by `design.id`. Opening another design (a template, a
+ * file, a project) drops the baseline, the results, the report and the comparison, aborts a run in
+ * flight and clears the overlay, so the next run uses the new design's own saved profile and seed.
+ * An edit, undo or redo inside the same design keeps them: playback pauses and the overlay clears
+ * because it no longer matches the canvas, and the results stay marked "Design changed" so they can
+ * still be pinned as the baseline before running the changed design (REQ-004.14).
  */
 useDesignStore.subscribe((state, prev) => {
   if (state.design === prev.design) return
   const sim = useSimStore.getState()
-  // A new design identity starts a fresh session: nothing from the old one applies.
+  if (state.design.id !== prev.design.id) {
+    runToken++
+    if (sim.phase !== 'idle') getEngine().cancel()
+    dropController()
+    clearOverlay()
+    useSimStore.setState({ ...initial, speed: sim.speed })
+    return
+  }
   if (sim.refusal || sim.error) useSimStore.setState({ refusal: null, error: null })
   if (!sim.result) return
   controller?.pause()

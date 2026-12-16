@@ -195,5 +195,18 @@
   "sim.newTab": "(opens in a new tab)",
   "sim.suggested.button": "Run suggested load",
   "sim.suggested.met": "As expected. {{summary}}",
-  "sim.suggested.differs": "The result differs from the template's promise. {{problem}}"
+  "sim.suggested.differs": "The result differs from the template's promise. {{problem}}",
+  "sim.chart.pods": "Pods",
+  "sim.chart.pods.description": "Line chart: pods wanted, running, ready and answering requests over time, {{scope}}.",
+  "sim.chart.pending": "Pending pods and nodes",
+  "sim.chart.pending.description": "Line chart: pods pending or starting, and nodes ready, launching or failed, over time, {{scope}}.",
+  "sim.series.podsDesired": "Wanted",
+  "sim.series.podsRunning": "Running",
+  "sim.series.podsReady": "Ready",
+  "sim.series.podsServing": "Answering",
+  "sim.series.podsPending": "Pending pods",
+  "sim.series.podsStarting": "Starting pods",
+  "sim.series.nodesReady": "Nodes ready",
+  "sim.series.nodesLaunching": "Nodes launching",
+  "sim.series.nodesFailed": "Nodes failed"
 }

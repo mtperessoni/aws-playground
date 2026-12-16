@@ -23,6 +23,21 @@ describe('REQ-004.1 number formatting', () => {
     expect(formatRps(1_000_000)).toBe('1 M req/s')
   })
 
+  it('REQ-004.1 rounds before it picks the suffix, at every boundary', () => {
+    expect(formatCompact(999)).toBe('999')
+    expect(formatCompact(1_000)).toBe('1 K')
+    expect(formatCompact(999_499)).toBe('999 K')
+    expect(formatCompact(999_500)).toBe('1 M')
+    expect(formatCompact(999_999)).toBe('1 M')
+    expect(formatCompact(1_000_000)).toBe('1 M')
+    expect(formatCompact(9_999_999)).toBe('10 M')
+    expect(formatCompact(10_000_000)).toBe('10 M')
+    expect(formatCompact(999_999_999)).toBe('1 G')
+    expect(formatCompact(999.5)).toBe('1 K')
+    expect(formatCompact(-999_999)).toBe('-1 M')
+    expect(formatRps(999_999)).toBe('1 M req/s')
+  })
+
   it('groups digits of whole numbers and survives non-finite values', () => {
     expect(formatInt(1_234_567)).toBe('1,234,567')
     expect(formatInt(Number.NaN)).toBe('-')
