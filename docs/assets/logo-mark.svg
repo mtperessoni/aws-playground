@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
+  <title id="t">AWS Playground</title>
+  <defs>
+    <linearGradient id="bg" x1="8" y1="4" x2="58" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6366f1"/>
+      <stop offset="1" stop-color="#312e81"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
+  <!-- Region: the outermost, dashed boundary -->
+  <rect x="9" y="9" width="46" height="46" rx="9" fill="none" stroke="#e0e7ff" stroke-opacity=".85" stroke-width="2" stroke-dasharray="4 3.5"/>
+  <!-- VPC -->
+  <rect x="16" y="16" width="32" height="32" rx="6" fill="#ffffff" fill-opacity=".1" stroke="#c7d2fe" stroke-width="2"/>
+  <!-- Public subnet (warm) and private subnet (cool), joined by a connection -->
+  <path d="M26 31v7h7" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="21" y="21" width="10" height="10" rx="2.5" fill="#fbbf24"/>
+  <rect x="33" y="33" width="10" height="10" rx="2.5" fill="#67e8f9"/>
+</svg>
