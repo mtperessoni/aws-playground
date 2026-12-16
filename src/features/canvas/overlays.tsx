@@ -42,7 +42,7 @@ export function NoticeCard() {
       role={severity === 'block' ? 'alert' : 'status'}
       data-testid="canvas-notice"
       data-severity={severity}
-      className="absolute bottom-16 left-1/2 z-canvas-overlay w-[min(34rem,calc(100%-2rem))] -translate-x-1/2 shadow-lg"
+      className="absolute right-48 bottom-4 left-44 z-canvas-overlay mx-auto max-w-[34rem] shadow-lg"
     >
       <ExplanationBlock
         severity={severity}

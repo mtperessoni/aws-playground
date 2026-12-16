@@ -17,3 +17,5 @@ Format: context, decision, consequences, alternatives. Status `accepted` unless 
 | [0009](0009-lessons-content.md) | Lessons as sourced Markdown with a content lint |
 | [0010](0010-module-architecture.md) | Convention-based module discovery instead of a central registry |
 | [0011](0011-testing-strategy.md) | Testing pyramid and what each layer proves |
+| [0014](0014-observability-agents.md) | Observability agents attach to their host with an edge |
+| [0015](0015-canvas-architecture.md) | The design store is the truth; React Flow is a controlled view; drops are validated by the rules engine |
