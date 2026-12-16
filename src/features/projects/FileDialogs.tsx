@@ -1,8 +1,15 @@
 import { FileUp } from 'lucide-react'
 import type { Design } from '@/core/design/schema'
+import type { ProjectStorage } from '@/core/storage/projectStorage'
 import { useDesignStore } from '@/core/store/designStore'
-import { Button, Callout, Dialog, DialogContent } from '@/ui'
-import { addDesignToLibrary, applyOpenedDesign, guardUnsaved, saveToFile } from './actions'
+import { Button, Callout, ConfirmDialog, Dialog, DialogContent } from '@/ui'
+import {
+  addDesignToLibrary,
+  applyOpenedDesign,
+  guardUnsaved,
+  resolveLibraryConflict,
+  saveToFile,
+} from './actions'
 import { describeFileError, pluralize } from './messages'
 import { useProjectsUi } from './projectsUi'
 
@@ -42,6 +49,49 @@ export function DiscardDialog() {
         </p>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/**
+ * "Save to library" would overwrite a NEWER copy of the same project (REQ-001.11): replace it, keep
+ * both as a new project, or cancel.
+ */
+export function LibraryConflictDialog({ storage }: { storage?: ProjectStorage }) {
+  const conflict = useProjectsUi((s) => s.libraryConflict)
+  const answer = (choice: 'replace' | 'copy' | 'cancel') => resolveLibraryConflict(choice, storage)
+  return (
+    <ConfirmDialog
+      open={conflict !== null}
+      onOpenChange={(open) => !open && conflict && answer('cancel')}
+      tone="danger"
+      title="Replace the newer library copy?"
+      description={
+        conflict
+          ? `"${conflict.stored.name}" in your library was saved more recently than the design on the canvas. Replacing it loses those newer changes.`
+          : undefined
+      }
+      confirmLabel="Replace library copy"
+      onConfirm={() => answer('replace')}
+    >
+      {conflict ? (
+        <div className="flex flex-col gap-3">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dt className="text-fg-muted">Library copy</dt>
+            <dd className="font-medium">{formatWhen(conflict.stored.updatedAt)}</dd>
+            <dt className="text-fg-muted">This design</dt>
+            <dd className="font-medium">{formatWhen(conflict.design.updatedAt)}</dd>
+          </dl>
+          <div>
+            <Button variant="primary" onClick={() => answer('copy')}>
+              Save as a new project
+            </Button>
+            <p className="mt-1 text-xs text-fg-muted">
+              Keeps both: this design is saved as "{conflict.design.name} (copy)".
+            </p>
+          </div>
+        </div>
+      ) : null}
+    </ConfirmDialog>
   )
 }
 
@@ -137,10 +187,13 @@ export function DroppedFileDialog() {
 /** REQ-001.13: the previous visit left a design behind. A choice is required, Esc does not decide. */
 export function RestoreDialog({
   design,
+  writtenAt,
   onRestore,
   onStartFresh,
 }: {
   design: Design | null
+  /** When the browser wrote this copy (the autosave record); unknown for an old copy. */
+  writtenAt?: string | null
   onRestore: () => void
   onStartFresh: () => void
 }) {
@@ -170,6 +223,12 @@ export function RestoreDialog({
             <dd>{design.nodes.length}</dd>
             <dt className="text-fg-muted">Last changed</dt>
             <dd>{formatWhen(design.updatedAt)}</dd>
+            {writtenAt ? (
+              <>
+                <dt className="text-fg-muted">Saved in this browser</dt>
+                <dd>{formatWhen(writtenAt)}</dd>
+              </>
+            ) : null}
           </dl>
         </DialogContent>
       ) : null}

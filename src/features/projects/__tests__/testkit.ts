@@ -1,7 +1,12 @@
 import { createDesign } from '@/core/design/design'
 import type { Design, DesignNode } from '@/core/design/schema'
 import { serializeDesign } from '@/core/files/designFile'
-import type { ProjectMeta, ProjectStorage, SaveResult } from '@/core/storage/projectStorage'
+import type {
+  AutosaveMeta,
+  ProjectMeta,
+  ProjectStorage,
+  SaveResult,
+} from '@/core/storage/projectStorage'
 
 function node(id: string, type: string, parentId: string | null = null): DesignNode {
   return { id, type, parentId, position: { x: 20, y: 20 }, name: id, config: {} }
@@ -38,6 +43,7 @@ export function fakeStorage(failWith?: 'quota' | 'unavailable'): ProjectStorage 
 } {
   const projects = new Map<string, Design>()
   let autosave: Design | null = null
+  let autosaveMeta: AutosaveMeta | null = null
   const autosaves: Design[] = []
   const fail = (): SaveResult | null => (failWith ? { ok: false, reason: failWith } : null)
   const meta = (d: Design): ProjectMeta => ({
@@ -62,12 +68,20 @@ export function fakeStorage(failWith?: 'quota' | 'unavailable'): ProjectStorage 
       const failed = fail()
       if (failed) return failed
       autosave = design
+      autosaveMeta = { tabId: 'fake-tab', writtenAt: new Date().toISOString() }
       autosaves.push(design)
       return { ok: true }
     },
     loadAutosave: () => autosave,
+    loadAutosaveMeta: () => autosaveMeta,
     clearAutosave() {
       autosave = null
+      autosaveMeta = null
+    },
+    clearOwnAutosave() {
+      autosave = null
+      autosaveMeta = null
+      return true
     },
   }
 }
