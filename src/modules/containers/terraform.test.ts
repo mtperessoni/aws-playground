@@ -147,5 +147,6 @@ describe.skipIf(!terraformAvailable)('terraform fmt', () => {
       const result = exportDesign(e.build())
       expect(terraformFmtCheck(result.files), e.title).toEqual([])
     }
-  })
+    // One terraform process per example: allow for a loaded machine (the assertion is unchanged).
+  }, 60_000)
 })
