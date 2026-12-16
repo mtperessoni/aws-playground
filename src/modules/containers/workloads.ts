@@ -162,6 +162,53 @@ function splitList(v: string | undefined): string[] {
     .filter(Boolean)
 }
 
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObj) : [])
+
+/**
+ * Both shapes of the extension, as one set of flat lists: the per-cluster shape the workload editor
+ * (PRD-008) writes, ,
+ * and the flat lists (each item carrying its ) that hand-written designs may use.
+ */
+function flatten(
+  doc: Record<string, unknown>,
+): Record<'deployments' | 'services' | 'ingresses', unknown[]> {
+  const out = {
+    deployments: [...list(doc.deployments)],
+    services: [...list(doc.services)],
+    ingresses: [...list(doc.ingresses)],
+  } as Record<'deployments' | 'services' | 'ingresses', Record<string, unknown>[]>
+  if (!isObj(doc.clusters)) return out
+  for (const [clusterId, raw] of Object.entries(doc.clusters)) {
+    if (!isObj(raw)) continue
+    const ns = (o: Record<string, unknown>) =>
+      typeof o.namespace === 'string' ? o.namespace : 'default'
+    const hpas = list(raw.hpas)
+    const services = list(raw.services)
+    for (const d of list(raw.deployments)) {
+      const caps = hpas
+        .filter((h) => h.targetDeployment === d.name && ns(h) === ns(d))
+        .map((h) => Number(h.maxReplicas))
+        .filter(Number.isFinite)
+      out.deployments.push({
+        ...d,
+        clusterId,
+        ...(caps.length ? { maxReplicas: Math.max(...caps) } : {}),
+      })
+    }
+    for (const sv of services) out.services.push({ ...sv, clusterId })
+    for (const ing of list(raw.ingresses)) {
+      const serviceIds = list(ing.rules)
+        .flatMap((r) => list(r.paths))
+        .map((p) => services.find((sv) => sv.name === p.serviceName && ns(sv) === ns(ing))?.id)
+        .filter((id): id is string => typeof id === 'string')
+      out.ingresses.push({ ...ing, clusterId, serviceIds: [...new Set(serviceIds)] })
+    }
+  }
+  return out
+}
+
 const cache = new WeakMap<Design, Workloads>()
 
 /** Reads the workload objects of a design, tolerating anything the editor may leave out. */
@@ -170,7 +217,8 @@ export function readWorkloads(design: Design): Workloads {
   if (hit) return hit
   const raw = design.extensions?.[WORKLOADS_EXTENSION]
   const doc = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
-  const get = (key: string): unknown => (doc as Record<string, unknown>)[key]
+  const flat = flatten(doc as Record<string, unknown>)
+  const get = (key: 'deployments' | 'services' | 'ingresses'): unknown => flat[key]
 
   const deployments = parseList(get('deployments'), deploymentSchema).map(
     (d): Deployment => ({

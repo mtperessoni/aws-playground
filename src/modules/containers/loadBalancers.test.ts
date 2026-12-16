@@ -337,3 +337,53 @@ describe('REQ-007.4 the AWS Load Balancer Controller creates the load balancers 
     expect(keys(a)).toEqual(keys(b))
   })
 })
+
+describe('REQ-007.4 REQ-008 the real workload editor data drives the load balancers', () => {
+  it('reads the per-cluster shape that the workload editor writes', async () => {
+    const { addObject } = await import('@/modules/workloads')
+    const s = scene()
+    const c = cluster(s)
+    s.b.node('eks-node-group', { parent: c, config: { subnetIds: [s.privA, s.privB] } })
+    let design = s.b.build()
+    const step = (r: ReturnType<typeof addObject>) => {
+      if (!r.ok) throw new Error(r.issues.map((i) => i.detail).join('; '))
+      design = r.design
+    }
+    step(
+      addObject(design, 'eks', 'deployment', {
+        name: 'web',
+        image: 'nginx:1.27',
+        replicas: 2,
+        labels: { app: 'web' },
+      }),
+    )
+    step(
+      addObject(design, 'eks', 'service', {
+        name: 'web',
+        selector: { app: 'web' },
+        ports: [{ port: 80, targetPort: 80 }],
+      }),
+    )
+    step(
+      addObject(design, 'eks', 'ingress', {
+        name: 'web',
+        scheme: 'internet-facing',
+        rules: [{ paths: [{ path: '/', serviceName: 'web', servicePort: 80 }] }],
+      }),
+    )
+    step(
+      addObject(design, 'eks', 'hpa', {
+        name: 'web',
+        targetDeployment: 'web',
+        minReplicas: 2,
+        maxReplicas: 8,
+      }),
+    )
+    const [lb] = loadBalancersFor(design)
+    expect(lb).toMatchObject({ kind: 'alb', scheme: 'internet-facing', clusterId: 'eks' })
+    expect([...(lb?.subnetIds ?? [])].sort()).toEqual([s.pubA, s.pubB].sort())
+    const { analyzeContainers } = await import('./analysis')
+    const deployments = analyzeContainers(design).clusters[0]?.deployments
+    expect(deployments?.[0]).toMatchObject({ name: 'web', maxReplicas: 8 })
+  })
+})
