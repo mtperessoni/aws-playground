@@ -6,7 +6,12 @@ import { evaluateDesign } from '@/core/rules/engine'
 import { type ProjectStorage, projectStorage } from '@/core/storage/projectStorage'
 import { useDesignStore } from '@/core/store/designStore'
 import { toast } from '@/ui'
-import { addToLibrary, saveCurrentToLibrary } from './library'
+import {
+  addToLibrary,
+  newerLibraryCopy,
+  saveCurrentAsNewProject,
+  saveCurrentToLibrary,
+} from './library'
 import { pluralize, type StorageProblem, storageProblemMessage } from './messages'
 import { useProjectsUi } from './projectsUi'
 
@@ -128,15 +133,27 @@ export function openFromLibrary(
   return 'opened'
 }
 
+const bumpLibrary = () =>
+  useProjectsUi.setState((s) => ({ libraryRevision: s.libraryRevision + 1 }))
+
+const reportProblem = (reason: StorageProblem) => void toast.error(storageProblemMessage(reason))
+
 /**
  * "Save current to library". A refusal (quota, unavailable) is passed to `onProblem`, which by
- * default explains it in a toast; it is never thrown.
+ * default explains it in a toast; it is never thrown. When the library already holds a NEWER copy
+ * of the same project (an older file was opened), nothing is written: the learner is asked first
+ * (`libraryConflict`, see `resolveLibraryConflict`) and this returns false.
  */
 export function saveToLibrary(
   storage: ProjectStorage = projectStorage,
-  onProblem: (reason: StorageProblem) => void = (r) => void toast.error(storageProblemMessage(r)),
+  onProblem: (reason: StorageProblem) => void = reportProblem,
 ): boolean {
   const { design, markSaved } = useDesignStore.getState()
+  const stored = newerLibraryCopy(storage, design)
+  if (stored) {
+    useProjectsUi.setState({ libraryConflict: { stored, design } })
+    return false
+  }
   const result = saveCurrentToLibrary(storage, design)
   if (!result.ok) {
     if (result.reason !== 'not-found') onProblem(result.reason)
@@ -144,6 +161,42 @@ export function saveToLibrary(
   }
   markSaved()
   toast.success(`Saved "${design.name}" to your project library`)
+  return true
+}
+
+/**
+ * The learner's answer to "Replace the newer library copy?": `replace` overwrites it with the
+ * working design; `copy` keeps both by saving the working design as a new project (the editor
+ * then shows that copy); `cancel` changes nothing.
+ */
+export function resolveLibraryConflict(
+  choice: 'replace' | 'copy' | 'cancel',
+  storage: ProjectStorage = projectStorage,
+  onProblem: (reason: StorageProblem) => void = reportProblem,
+): boolean {
+  const conflict = useProjectsUi.getState().libraryConflict
+  useProjectsUi.setState({ libraryConflict: null })
+  if (!conflict || choice === 'cancel') return false
+  const { design } = conflict
+  if (choice === 'replace') {
+    const result = saveCurrentToLibrary(storage, design)
+    if (!result.ok) {
+      if (result.reason !== 'not-found') onProblem(result.reason)
+      return false
+    }
+    useDesignStore.getState().markSaved()
+    bumpLibrary()
+    toast.success(`Replaced "${design.name}" in your project library`)
+    return true
+  }
+  const copy = saveCurrentAsNewProject(storage, design)
+  if (!copy.ok) {
+    if (copy.reason !== 'not-found') onProblem(copy.reason)
+    return false
+  }
+  useDesignStore.getState().load(copy.design)
+  bumpLibrary()
+  toast.success(`Saved "${copy.design.name}" as a new project in your library`)
   return true
 }
 

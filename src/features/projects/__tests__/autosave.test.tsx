@@ -1,14 +1,17 @@
 import '@/ui/__tests__/helpers'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesign } from '@/core/design/design'
+import { serializeDesign } from '@/core/files/designFile'
+import { createLocalProjectStorage, type ProjectStorage } from '@/core/storage/projectStorage'
 import { useDesignStore } from '@/core/store/designStore'
 import { toast } from '@/ui'
 import { AUTOSAVE_DELAY_MS, isBlankDesign, readRestorable, startAutosave } from '../autosave'
 import { registerExportEntry, useExportEntries } from '../exports'
-import { RestoreDialog } from '../FileDialogs'
-import { useAutosaveLifecycle, useUnsavedWarning } from '../hooks'
+import { formatWhen, RestoreDialog } from '../FileDialogs'
+import { useAutosaveLifecycle, useFileDrop, useUnsavedWarning } from '../hooks'
+import { resetProjectsUi, useProjectsUi } from '../projectsUi'
 import { fakeStorage, sampleDesign } from './testkit'
 
 beforeEach(() => {
@@ -114,6 +117,10 @@ describe('REQ-001.13 restore prompt', () => {
     expect(storage.loadAutosave()?.name).toBe('Last time')
 
     await user.click(screen.getByRole('button', { name: 'Restore' }))
+    // The early typing is unsaved, so Restore asks like Open does; the learner agrees.
+    const pending = useProjectsUi.getState().discard
+    expect(pending).not.toBeNull()
+    act(() => pending?.proceed())
     expect(useDesignStore.getState().design).toEqual(last)
     expect(useDesignStore.getState().dirty).toBe(true)
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -200,5 +207,151 @@ describe('export menu extension point', () => {
       offB()
     })
     expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+  })
+})
+
+function memoryStorage(): Storage {
+  const m = new Map<string, string>()
+  return {
+    get length() {
+      return m.size
+    },
+    clear: () => m.clear(),
+    getItem: (k) => m.get(k) ?? null,
+    key: (i) => [...m.keys()][i] ?? null,
+    removeItem: (k) => void m.delete(k),
+    setItem: (k, v) => void m.set(k, v),
+  }
+}
+
+function PromptHarness({ storage }: { storage: ProjectStorage }) {
+  const { restorable, restorableWrittenAt, restore, startFresh } = useAutosaveLifecycle(storage)
+  return (
+    <RestoreDialog
+      design={restorable}
+      writtenAt={restorableWrittenAt}
+      onRestore={restore}
+      onStartFresh={startFresh}
+    />
+  )
+}
+
+describe('REQ-001.13 restore prompt and the shared autosave slot', () => {
+  beforeEach(() => resetProjectsUi())
+
+  it('the prompt says when the copy was written', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-16T09:30:00.000Z'))
+    const backing = memoryStorage()
+    createLocalProjectStorage(() => backing, 'tab-a').saveAutosave({
+      ...sampleDesign('Written'),
+      updatedAt: '2026-12-10T08:00:00.000Z',
+    })
+    vi.useRealTimers()
+    render(<PromptHarness storage={createLocalProjectStorage(() => backing, 'tab-b')} />)
+    const dialog = await screen.findByRole('dialog', { name: 'Restore your last design?' })
+    expect(within(dialog).getByText('Saved in this browser')).toBeVisible()
+    expect(within(dialog).getByText(formatWhen('2026-12-16T09:30:00.000Z'))).toBeVisible()
+  })
+
+  it('Start fresh in a second tab keeps the newer copy the first tab wrote after the prompt', async () => {
+    const user = userEvent.setup()
+    const backing = memoryStorage()
+    const tabA = createLocalProjectStorage(() => backing, 'tab-a')
+    const tabB = createLocalProjectStorage(() => backing, 'tab-b')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-16T09:00:00.000Z'))
+    tabA.saveAutosave(sampleDesign('Tab A first'))
+
+    render(<PromptHarness storage={tabB} />)
+    await screen.findByRole('dialog', { name: 'Restore your last design?' })
+
+    vi.setSystemTime(new Date('2026-12-16T09:05:00.000Z'))
+    tabA.saveAutosave(sampleDesign('Tab A newer'))
+    vi.useRealTimers()
+    const info = vi.spyOn(toast, 'info').mockReturnValue(1)
+
+    await user.click(screen.getByRole('button', { name: 'Start fresh' }))
+    expect(tabA.loadAutosave()?.name).toBe('Tab A newer')
+    expect(info).toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('Start fresh deletes the copy the prompt showed when nobody wrote since', async () => {
+    const user = userEvent.setup()
+    const backing = memoryStorage()
+    createLocalProjectStorage(() => backing, 'tab-a').saveAutosave(sampleDesign('Old'))
+    const tabB = createLocalProjectStorage(() => backing, 'tab-b')
+    render(<PromptHarness storage={tabB} />)
+    await user.click(await screen.findByRole('button', { name: 'Start fresh' }))
+    expect(tabB.loadAutosave()).toBeNull()
+    expect(tabB.loadAutosaveMeta()).toBeNull()
+  })
+
+  it('Restore asks before replacing unsaved changes, and keeps the prompt until it goes ahead', async () => {
+    const user = userEvent.setup()
+    const storage = fakeStorage()
+    storage.saveAutosave(sampleDesign('Last time'))
+    // Blank but edited: the prompt shows, and the design is unsaved.
+    act(() => rename('Typed before answering'))
+    expect(useDesignStore.getState().dirty).toBe(true)
+    render(<PromptHarness storage={storage} />)
+    await user.click(await screen.findByRole('button', { name: 'Restore' }))
+
+    const pending = useProjectsUi.getState().discard
+    expect(pending).not.toBeNull()
+    expect(useDesignStore.getState().design.name).toBe('Typed before answering')
+    expect(screen.getByRole('dialog', { name: 'Restore your last design?' })).toBeVisible()
+
+    act(() => pending?.proceed())
+    expect(useDesignStore.getState().design.name).toBe('Last time')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('Restore with nothing unsaved still loads straight away', async () => {
+    const user = userEvent.setup()
+    const storage = fakeStorage()
+    storage.saveAutosave(sampleDesign('Last time'))
+    render(<PromptHarness storage={storage} />)
+    await user.click(await screen.findByRole('button', { name: 'Restore' }))
+    expect(useProjectsUi.getState().discard).toBeNull()
+    expect(useDesignStore.getState().design.name).toBe('Last time')
+  })
+})
+
+function Drop({ disabled }: { disabled: boolean }) {
+  useFileDrop(disabled)
+  return null
+}
+
+function dropFile(name: string, text: string): Event {
+  const event = new Event('drop', { cancelable: true })
+  const file = new File([text], name, { type: 'application/json' })
+  Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], files: [file] } })
+  window.dispatchEvent(event)
+  return event
+}
+
+describe('REQ-001.11 file drop while the restore prompt is showing', () => {
+  beforeEach(() => resetProjectsUi())
+
+  it('opens a dropped file normally', async () => {
+    render(<Drop disabled={false} />)
+    dropFile('a.awsplayground.json', serializeDesign(sampleDesign('Dropped')))
+    await waitFor(() => expect(useProjectsUi.getState().dropped?.design.name).toBe('Dropped'))
+  })
+
+  it('ignores a dropped file, but still keeps the browser from navigating to it, while disabled', async () => {
+    const { rerender } = render(<Drop disabled />)
+    const event = dropFile('a.awsplayground.json', serializeDesign(sampleDesign('Dropped')))
+    expect(event.defaultPrevented).toBe(true)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(useProjectsUi.getState().dropped).toBeNull()
+    expect(useProjectsUi.getState().dragging).toBe(false)
+
+    // Once the prompt is answered, drops work again.
+    rerender(<Drop disabled={false} />)
+    dropFile('b.awsplayground.json', serializeDesign(sampleDesign('Later')))
+    await waitFor(() => expect(useProjectsUi.getState().dropped?.design.name).toBe('Later'))
   })
 })

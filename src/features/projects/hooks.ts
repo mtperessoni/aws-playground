@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Design } from '@/core/design/schema'
-import { type ProjectStorage, projectStorage } from '@/core/storage/projectStorage'
+import {
+  type AutosaveMeta,
+  type ProjectStorage,
+  projectStorage,
+} from '@/core/storage/projectStorage'
 import { useDesignStore } from '@/core/store/designStore'
 import { toast } from '@/ui'
-import { openFile, saveToFile } from './actions'
+import { guardUnsaved, openFile, saveToFile } from './actions'
 import { type Autosaver, isBlankDesign, readRestorable, startAutosave } from './autosave'
 import { autosaveProblemMessage } from './messages'
 import { useProjectsUi } from './projectsUi'
@@ -11,6 +15,8 @@ import { useProjectsUi } from './projectsUi'
 export interface AutosaveLifecycle {
   /** The autosaved design waiting for "Restore your last design?", if any. */
   restorable: Design | null
+  /** When the browser wrote that copy (the autosave record), if it is known. */
+  restorableWrittenAt: string | null
   restore: () => void
   startFresh: () => void
 }
@@ -22,6 +28,8 @@ export interface AutosaveLifecycle {
  */
 export function useAutosaveLifecycle(storage: ProjectStorage = projectStorage): AutosaveLifecycle {
   const [restorable, setRestorable] = useState<Design | null>(null)
+  // The record of the copy the prompt offered: Start fresh only deletes that copy or this tab's own.
+  const [shown, setShown] = useState<AutosaveMeta | null>(null)
   const saver = useRef<Autosaver | null>(null)
 
   useEffect(() => {
@@ -36,6 +44,7 @@ export function useAutosaveLifecycle(storage: ProjectStorage = projectStorage): 
     })
     saver.current = autosaver
     setRestorable(candidate)
+    setShown(candidate ? storage.loadAutosaveMeta() : null)
 
     const flush = () => {
       if (document.visibilityState === 'hidden') autosaver.flush()
@@ -53,20 +62,27 @@ export function useAutosaveLifecycle(storage: ProjectStorage = projectStorage): 
 
   const restore = useCallback(() => {
     if (!restorable) return
-    saver.current?.resume()
-    // Not saved to a file yet, so the restored design counts as unsaved.
-    useDesignStore.getState().load(restorable, { dirty: true })
-    setRestorable(null)
-    toast.success(`Restored ${restorable.name}`)
+    // Replaces the design like Open does, so it goes through the same unsaved-changes guard. When
+    // the learner cancels that, the prompt stays and autosave stays paused.
+    guardUnsaved(() => {
+      saver.current?.resume()
+      // Not saved to a file yet, so the restored design counts as unsaved.
+      useDesignStore.getState().load(restorable, { dirty: true })
+      setRestorable(null)
+      toast.success(`Restored ${restorable.name}`)
+    })
   }, [restorable])
 
   const startFresh = useCallback(() => {
-    storage.clearAutosave()
+    // All tabs share one autosave slot: a newer copy written by another tab is kept.
+    if (!storage.clearOwnAutosave(shown)) {
+      toast.info('Another tab saved a newer copy, so it was kept.')
+    }
     saver.current?.resume()
     setRestorable(null)
-  }, [storage])
+  }, [storage, shown])
 
-  return { restorable, restore, startFresh }
+  return { restorable, restorableWrittenAt: shown?.writtenAt ?? null, restore, startFresh }
 }
 
 /** Ask the browser to confirm leaving while the design has unsaved changes. */
@@ -99,13 +115,18 @@ export function useSaveShortcut(): void {
 
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
 
-/** Drag a `.awsplayground.json` anywhere on the window to open it. */
-export function useFileDrop(): void {
+/**
+ * Drag a `.awsplayground.json` anywhere on the window to open it. While `disabled` (the restore
+ * prompt is showing) the file is still kept from navigating the page, but it is not opened.
+ */
+export function useFileDrop(disabled = false): void {
+  const off = useRef(disabled)
+  off.current = disabled
   useEffect(() => {
     let depth = 0
     const setDragging = (dragging: boolean) => useProjectsUi.setState({ dragging })
     const onEnter = (e: DragEvent) => {
-      if (!hasFiles(e)) return
+      if (!hasFiles(e) || off.current) return
       depth += 1
       setDragging(true)
     }
@@ -124,6 +145,7 @@ export function useFileDrop(): void {
       e.preventDefault()
       depth = 0
       setDragging(false)
+      if (off.current) return
       const file = e.dataTransfer?.files?.[0]
       if (file) void openFile(file, 'choose')
     }

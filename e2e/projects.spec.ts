@@ -13,7 +13,11 @@ const AUTOSAVE_KEY = 'awsp:v1:autosave'
 // Dialogs animate in; axe must not sample a half-transparent frame.
 test.use({ reducedMotion: 'reduce' })
 
-function designFileText(name: string, withViolation = true): string {
+function designFileText(
+  name: string,
+  withViolation = true,
+  updatedAt = '2026-12-16T10:00:00.000Z',
+): string {
   const node = (id: string, type: string, parentId: string | null) => ({
     id,
     type,
@@ -32,7 +36,7 @@ function designFileText(name: string, withViolation = true): string {
         id: `design_${name.replace(/\W+/g, '')}`,
         name,
         createdAt: '2026-12-16T10:00:00.000Z',
-        updatedAt: '2026-12-16T10:00:00.000Z',
+        updatedAt,
         // An EC2 instance placed straight in a region: AWS rejects it, the file must still open.
         nodes: [
           node('region-1', 'region', null),
@@ -56,14 +60,39 @@ async function chooseFile(page: Page, button: Locator, name: string, text: strin
   await chooser.setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) })
 }
 
-async function openDesign(page: Page, name: string, withViolation = true) {
+async function openDesign(page: Page, name: string, withViolation = true, updatedAt?: string) {
   await chooseFile(
     page,
     fileGroup(page).getByRole('button', { name: 'Open file…' }),
     `${name}.awsplayground.json`,
-    designFileText(name, withViolation),
+    designFileText(name, withViolation, updatedAt),
   )
   await expect(projectButton(page, name)).toBeVisible()
+}
+
+/** Drop a file on the window, the way the browser would (drag events carry a DataTransfer). */
+async function dropFile(page: Page, text: string, name: string) {
+  const dataTransfer = await page.evaluateHandle(
+    ({ text, name }) => {
+      const dt = new DataTransfer()
+      dt.items.add(new File([text], name, { type: 'application/json' }))
+      return dt
+    },
+    { text, name },
+  )
+  await page.dispatchEvent('body', 'dragenter', { dataTransfer })
+  await page.dispatchEvent('body', 'dragover', { dataTransfer })
+  await page.dispatchEvent('body', 'drop', { dataTransfer })
+}
+
+/** Open the library, save the current design to it and close it again. */
+async function projectsSave(page: Page) {
+  await fileGroup(page).getByRole('button', { name: 'Projects' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Project library' })
+  await dialog.getByRole('button', { name: 'Save current to library' }).click()
+  await expect(dialog.getByRole('row').nth(1)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
 }
 
 async function seriousViolations(page: Page, include: string) {
@@ -275,6 +304,55 @@ test.describe('REQ-001.13 autosave and restore', () => {
     await expect(page.getByRole('dialog', { name: 'Restore your last design?' })).toHaveCount(0)
   })
 
+  test('the prompt says when the copy was written, and a file dropped meanwhile is ignored', async ({
+    page,
+  }) => {
+    await openDesign(page, 'Before drop', false)
+    await waitForAutosave(page, 'Before drop')
+    await page.reload()
+    const dialog = page.getByRole('dialog', { name: 'Restore your last design?' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('Saved in this browser')
+
+    await dropFile(page, designFileText('Dropped over prompt', false), 'over.awsplayground.json')
+    await expect(page.getByRole('dialog', { name: /^Open Dropped over prompt/ })).toHaveCount(0)
+    await expect(page.getByText('Drop a design file to open it')).toHaveCount(0)
+    await expect(dialog).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Restore' }).click()
+    await expect(projectButton(page, 'Before drop')).toBeVisible()
+    // Autosave works again after the answer.
+    await renameTo(page, 'After restore')
+    await waitForAutosave(page, 'After restore')
+  })
+
+  test("Start fresh in a second tab keeps the first tab's newer autosave", async ({
+    page,
+    context,
+  }) => {
+    await openDesign(page, 'Tab one', false)
+    await waitForAutosave(page, 'Tab one')
+
+    const second = await context.newPage()
+    await second.goto('/')
+    const prompt = second.getByRole('dialog', { name: 'Restore your last design?' })
+    await expect(prompt).toBeVisible()
+
+    // The first tab keeps working after the second tab's prompt appeared.
+    await renameTo(page, 'Tab one newer')
+    await waitForAutosave(page, 'Tab one newer')
+
+    await prompt.getByRole('button', { name: 'Start fresh' }).click()
+    await expect(prompt).toBeHidden()
+    expect(
+      await page.evaluate(
+        (key) => JSON.parse(localStorage.getItem(key) ?? 'null')?.design?.name,
+        AUTOSAVE_KEY,
+      ),
+    ).toBe('Tab one newer')
+    await second.close()
+  })
+
   test('a full browser store shows one notice and keeps working', async ({ page }) => {
     await page.addInitScript(() => {
       const original = Storage.prototype.setItem
@@ -335,6 +413,52 @@ test.describe('REQ-001.11 project library', () => {
       .click()
     await expect(projectButton(page, 'Alpha')).toBeVisible()
     await expect(page.getByRole('dialog', { name: 'Project library' })).toHaveCount(0)
+  })
+
+  test('saving an older file over a newer library copy asks first', async ({ page }) => {
+    const projects = () => fileGroup(page).getByRole('button', { name: 'Projects' })
+    // The newer copy goes into the library.
+    await openDesign(page, 'Atlas', false, '2026-12-20T10:00:00.000Z')
+    await projects().click()
+    const dialog = page.getByRole('dialog', { name: 'Project library' })
+    await dialog.getByRole('button', { name: 'Save current to library' }).click()
+    await expect(dialog.getByRole('row', { name: /Atlas/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // An older file of the same project (same id), then Save to library.
+    await openDesign(page, 'Atlas', false, '2026-12-01T10:00:00.000Z')
+    await projects().click()
+    await dialog.getByRole('button', { name: 'Save current to library' }).click()
+    const confirm = page.getByRole('alertdialog', { name: 'Replace the newer library copy?' })
+    await expect(confirm).toBeVisible()
+    await expect(confirm).toContainText('Library copy')
+    await expect(confirm).toContainText('This design')
+    await expect(confirm).toContainText('Dec 20, 2026')
+    await expect(confirm).toContainText('Dec 1, 2026')
+    expect(await seriousViolations(page, '[role=alertdialog]')).toEqual([])
+
+    // Cancel leaves the library alone.
+    await confirm.getByRole('button', { name: 'Cancel' }).click()
+    await expect(confirm).toBeHidden()
+    await expect(dialog.getByRole('row')).toHaveCount(2)
+
+    // Save as a new project keeps both.
+    await dialog.getByRole('button', { name: 'Save current to library' }).click()
+    await confirm.getByRole('button', { name: 'Save as a new project' }).click()
+    await expect(confirm).toBeHidden()
+    await expect(dialog.getByRole('row', { name: /Atlas \(copy\)/ })).toBeVisible()
+    await expect(dialog.getByRole('row')).toHaveCount(3)
+    await page.keyboard.press('Escape')
+    await expect(projectButton(page, 'Atlas \\(copy\\)')).toBeVisible()
+  })
+
+  test('a corrupt library index does not hide the saved projects', async ({ page }) => {
+    await openDesign(page, 'Survivor', false)
+    await projectsSave(page)
+    await page.evaluate(() => localStorage.setItem('awsp:v1:index', '{broken'))
+    await fileGroup(page).getByRole('button', { name: 'Projects' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Project library' })
+    await expect(dialog.getByRole('row', { name: /Survivor/ })).toBeVisible()
   })
 
   test('a full browser says so and points to a file export', async ({ page }) => {

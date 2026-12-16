@@ -33,6 +33,7 @@ import { openFromLibrary, pickFile, saveToLibrary } from './actions'
 import { formatWhen } from './FileDialogs'
 import { addToLibrary, duplicateProject, removeProject, renameProject } from './library'
 import { describeFileError, type StorageProblem, storageProblemMessage } from './messages'
+import { useProjectsUi } from './projectsUi'
 
 export const PROJECTS_DIALOG = 'projects'
 
@@ -63,8 +64,10 @@ function LibraryBody({ storage, onClose }: { storage: ProjectStorage; onClose: (
   const [renaming, setRenaming] = useState<ProjectMeta | null>(null)
   const [deleting, setDeleting] = useState<ProjectMeta | null>(null)
 
+  const revision = useProjectsUi((s) => s.libraryRevision)
   const refresh = useCallback(() => setProjects(storage.list()), [storage])
-  useEffect(refresh, [refresh])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-read when the library changed elsewhere
+  useEffect(refresh, [refresh, revision])
 
   const report = (reason: StorageProblem | 'not-found') => {
     if (reason === 'not-found') setNotice('That project could not be read, so it was not changed.')
