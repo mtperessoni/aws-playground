@@ -2,9 +2,7 @@
   "CIDR": {
     "definition": "Classless Inter-Domain Routing notation: an address followed by a slash and a prefix length, such as 10.0.0.0/16. The shorter the prefix, the more addresses the block holds.",
     "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-ip-addressing.html",
-    "aliases": [
-      "CIDR block"
-    ]
+    "aliases": ["CIDR block"]
   },
   "Region": {
     "definition": "A separate geographic area of AWS that holds several Availability Zones. Regions are isolated from each other, and AWS does not copy your resources between them for you.",
@@ -13,11 +11,7 @@
   "AZ": {
     "definition": "Availability Zone: one or more data centers inside a Region with their own power, cooling and networking. Spreading a workload over two AZs lets it survive the loss of one.",
     "url": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-availability-zones.html",
-    "aliases": [
-      "Availability Zone",
-      "Availability Zones",
-      "AZs"
-    ]
+    "aliases": ["Availability Zone", "Availability Zones", "AZs"]
   },
   "AZ ID": {
     "definition": "The identifier of an Availability Zone that names the same physical location in every account (for example use1-az1), unlike the lettered name (us-east-1a) which some accounts map differently.",
@@ -62,16 +56,12 @@
   "IGW": {
     "definition": "Internet gateway: the VPC component that lets resources with public IPv4 or IPv6 addresses talk to the internet. It also translates public and private IPv4 addresses one to one.",
     "url": "https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html",
-    "aliases": [
-      "internet gateway"
-    ]
+    "aliases": ["internet gateway"]
   },
   "NAT": {
     "definition": "Network address translation: rewriting the source address of outgoing packets so many private hosts can share one address, and rewriting replies back.",
     "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html",
-    "aliases": [
-      "network address translation"
-    ]
+    "aliases": ["network address translation"]
   },
   "NAT gateway": {
     "definition": "A managed NAT service that lets resources in private subnets start connections to the internet or other networks while refusing connections started from outside.",
@@ -84,10 +74,7 @@
   "EIP": {
     "definition": "Elastic IP address: a static public IPv4 address that belongs to your account until you release it and that you can attach to an instance, a network interface or a public NAT gateway.",
     "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-eips.html",
-    "aliases": [
-      "Elastic IP",
-      "Elastic IP address"
-    ]
+    "aliases": ["Elastic IP", "Elastic IP address"]
   },
   "Public IPv4 address": {
     "definition": "An IPv4 address reachable from the internet. AWS charges for every public IPv4 address, whether it is attached to a running resource or idle.",
@@ -96,9 +83,7 @@
   "Private IPv4 address": {
     "definition": "An address from the VPC's own range. It is not reachable over the internet and is the address instances use to talk to each other inside the VPC.",
     "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-ip-addressing.html",
-    "aliases": [
-      "private IP address"
-    ]
+    "aliases": ["private IP address"]
   },
   "RFC 1918": {
     "definition": "The standard that reserves three address ranges for private networks: 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. AWS recommends VPC ranges from these blocks.",
@@ -107,18 +92,12 @@
   "ENI": {
     "definition": "Elastic network interface: a virtual network card in a subnet with a private IP address, security groups and a MAC address. Instances, NAT gateways and interface endpoints each use one.",
     "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-eni.html",
-    "aliases": [
-      "elastic network interface",
-      "network interface"
-    ]
+    "aliases": ["elastic network interface", "network interface"]
   },
   "SG": {
     "definition": "Security group: a virtual firewall attached to a network interface that lists which traffic is allowed in and out. It has allow rules only and is stateful.",
     "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html",
-    "aliases": [
-      "security group",
-      "security groups"
-    ]
+    "aliases": ["security group", "security groups"]
   },
   "Stateful": {
     "definition": "A firewall that remembers an allowed connection, so the reply to allowed traffic is let through without a separate rule.",
@@ -127,17 +106,12 @@
   "NACL": {
     "definition": "Network ACL: a stateless subnet-level firewall that can both allow and deny traffic, evaluated in rule order. Every subnet has one; the default allows all traffic.",
     "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html",
-    "aliases": [
-      "network ACL"
-    ]
+    "aliases": ["network ACL"]
   },
   "VPC endpoint": {
     "definition": "A private connection from your VPC to a supported AWS service or to a service in another VPC that needs no internet gateway or NAT device. The two types you will meet most are gateway endpoints (S3 and DynamoDB) and interface endpoints.",
     "url": "https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html",
-    "aliases": [
-      "VPC endpoints",
-      "endpoint"
-    ]
+    "aliases": ["VPC endpoints", "endpoint"]
   },
   "Gateway endpoint": {
     "definition": "A VPC endpoint for Amazon S3 or DynamoDB that works by adding a route to your route tables. It has no hourly or data charge.",
@@ -150,9 +124,7 @@
   "PrivateLink": {
     "definition": "The AWS technology behind interface endpoints: it lets a VPC reach a service over private addresses without exposing the service to the internet.",
     "url": "https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html",
-    "aliases": [
-      "AWS PrivateLink"
-    ]
+    "aliases": ["AWS PrivateLink"]
   },
   "Endpoint policy": {
     "definition": "A resource policy attached to a VPC endpoint that limits which principals and actions can use that endpoint. The default policy allows everything.",
@@ -165,9 +137,7 @@
   "VPC peering": {
     "definition": "A one-to-one private network link between two VPCs, in the same or different Regions or accounts, that you use by adding routes on both sides.",
     "url": "https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html",
-    "aliases": [
-      "peering"
-    ]
+    "aliases": ["peering"]
   },
   "Transitive routing": {
     "definition": "Sending traffic through a middle network to reach a third one. VPC peering does not support it: peered VPCs only reach each other.",
@@ -184,30 +154,22 @@
   "ALB": {
     "definition": "Application Load Balancer: a layer 7 load balancer that routes HTTP and HTTPS requests by host, path, header or query string to target groups.",
     "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html",
-    "aliases": [
-      "Application Load Balancer"
-    ]
+    "aliases": ["Application Load Balancer"]
   },
   "NLB": {
     "definition": "Network Load Balancer: a layer 4 load balancer for TCP, UDP and TLS traffic, built for very high throughput and low latency, with a static IP per AZ.",
     "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html",
-    "aliases": [
-      "Network Load Balancer"
-    ]
+    "aliases": ["Network Load Balancer"]
   },
   "LCU": {
     "definition": "Load Balancer Capacity Unit: the unit an Application Load Balancer is billed in, measuring the busiest of new connections, active connections, processed bytes and rule evaluations.",
     "url": "https://aws.amazon.com/elasticloadbalancing/pricing/",
-    "aliases": [
-      "LCUs"
-    ]
+    "aliases": ["LCUs"]
   },
   "NLCU": {
     "definition": "Network Load Balancer Capacity Unit: the unit a Network Load Balancer is billed in, measuring the busiest of new connections or flows, active connections or flows, and processed bytes.",
     "url": "https://aws.amazon.com/elasticloadbalancing/pricing/",
-    "aliases": [
-      "NLCUs"
-    ]
+    "aliases": ["NLCUs"]
   },
   "Target group": {
     "definition": "The set of targets (instances, IP addresses or Lambda functions) a load balancer listener forwards to, with its own health check.",
@@ -228,9 +190,7 @@
   "Auto Scaling group": {
     "definition": "A group of EC2 instances whose size AWS keeps between a minimum and a maximum by adding or removing instances, spread across the subnets you choose.",
     "url": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/auto-scaling-groups.html",
-    "aliases": [
-      "ASG"
-    ]
+    "aliases": ["ASG"]
   },
   "RDS": {
     "definition": "Relational Database Service: managed relational databases (MySQL, PostgreSQL and others) where AWS handles backups, patching and failover.",
@@ -239,9 +199,7 @@
   "Multi-AZ": {
     "definition": "An RDS deployment that keeps a standby copy of the database in a second Availability Zone and fails over to it automatically.",
     "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html",
-    "aliases": [
-      "Multi-AZ deployment"
-    ]
+    "aliases": ["Multi-AZ deployment"]
   },
   "Read replica": {
     "definition": "A copy of an RDS database that receives changes asynchronously and serves read-only queries, taking read load off the primary.",
@@ -266,23 +224,17 @@
   "RCU": {
     "definition": "Read capacity unit: the DynamoDB measure of read throughput in provisioned mode; one unit covers a set number of reads of a given size and consistency per second.",
     "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/provisioned-capacity-mode.html",
-    "aliases": [
-      "read capacity unit"
-    ]
+    "aliases": ["read capacity unit"]
   },
   "WCU": {
     "definition": "Write capacity unit: the DynamoDB measure of write throughput in provisioned mode.",
     "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/provisioned-capacity-mode.html",
-    "aliases": [
-      "write capacity unit"
-    ]
+    "aliases": ["write capacity unit"]
   },
   "Eventual consistency": {
     "definition": "A read model where a read right after a write may return the old value for a short time before all copies agree.",
     "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html",
-    "aliases": [
-      "eventually consistent"
-    ]
+    "aliases": ["eventually consistent"]
   },
   "ElastiCache": {
     "definition": "Managed in-memory caches (Valkey, Redis OSS, Memcached) placed in your subnets to answer repeated reads faster than a database.",
@@ -311,9 +263,7 @@
   "Dead-letter queue": {
     "definition": "A queue that receives messages that could not be processed after a set number of attempts, so they can be inspected instead of retried forever.",
     "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
-    "aliases": [
-      "DLQ"
-    ]
+    "aliases": ["DLQ"]
   },
   "Visibility timeout": {
     "definition": "The period during which SQS hides a message from other consumers after one has received it, giving that consumer time to finish.",
@@ -370,18 +320,12 @@
   "Service quota": {
     "definition": "A default ceiling AWS puts on a resource count or rate in an account and Region. Many can be raised on request; some cannot.",
     "url": "https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html",
-    "aliases": [
-      "quota",
-      "quotas"
-    ]
+    "aliases": ["quota", "quotas"]
   },
   "p99": {
     "definition": "The 99th percentile: the latency that 99 of every 100 requests beat. It shows the slow tail that an average hides.",
     "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
-    "aliases": [
-      "p99 latency",
-      "percentile"
-    ]
+    "aliases": ["p99 latency", "percentile"]
   },
   "CloudWatch": {
     "definition": "The AWS monitoring service that collects metrics, logs and alarms from resources.",
@@ -390,9 +334,7 @@
   "Cross-AZ traffic": {
     "definition": "Data sent between resources in different Availability Zones of one Region. It is billed per GB, unlike traffic that stays inside one AZ.",
     "url": "https://aws.amazon.com/vpc/pricing/",
-    "aliases": [
-      "cross-AZ data transfer"
-    ]
+    "aliases": ["cross-AZ data transfer"]
   },
   "Data transfer": {
     "definition": "The bytes that leave a resource, billed by where they go: the internet, another Region, another AZ or inside one AZ.",
@@ -425,9 +367,7 @@
   "Distribution": {
     "definition": "The CloudFront setting that says which origins to fetch from and how to cache and serve their content at edge locations.",
     "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html",
-    "aliases": [
-      "CloudFront distribution"
-    ]
+    "aliases": ["CloudFront distribution"]
   },
   "Regional edge cache": {
     "definition": "A larger CloudFront cache between the edge locations and your origin, so more requests are answered without reaching the origin.",
@@ -452,9 +392,7 @@
   "Hot partition": {
     "definition": "A DynamoDB partition that receives far more traffic than the others, usually because many requests use the same partition key value.",
     "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html",
-    "aliases": [
-      "Hot key"
-    ]
+    "aliases": ["Hot key"]
   },
   "Adaptive capacity": {
     "definition": "A DynamoDB feature that shifts throughput toward busier partitions so uneven access hurts less.",
@@ -463,16 +401,12 @@
   "vCPU": {
     "definition": "A virtual CPU: the unit of processing power an EC2 instance type is sized in.",
     "url": "https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html",
-    "aliases": [
-      "vCPUs"
-    ]
+    "aliases": ["vCPUs"]
   },
   "Subnet group": {
     "definition": "The list of subnets in one VPC that ElastiCache may place a cluster in.",
     "url": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/SubnetGroups.html",
-    "aliases": [
-      "Cache subnet group"
-    ]
+    "aliases": ["Cache subnet group"]
   },
   "Cross-zone load balancing": {
     "definition": "A load balancer setting that lets each node send traffic to targets in every enabled Availability Zone, not only its own.",
@@ -481,16 +415,12 @@
   "DB instance": {
     "definition": "An isolated database environment that RDS runs for you, sized by its instance class.",
     "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.DBInstanceClass.Summary.html",
-    "aliases": [
-      "DB instances"
-    ]
+    "aliases": ["DB instances"]
   },
   "Record": {
     "definition": "One entry in a Route 53 hosted zone that tells DNS how to answer for a name.",
     "url": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html",
-    "aliases": [
-      "Records"
-    ]
+    "aliases": ["Records"]
   },
   "Routing policy": {
     "definition": "The Route 53 setting that decides which record answers a query, for example simple, weighted, latency or failover.",
@@ -503,9 +433,7 @@
   "Zone apex": {
     "definition": "The bare domain name of a zone, such as example.com without any prefix.",
     "url": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html",
-    "aliases": [
-      "Apex"
-    ]
+    "aliases": ["Apex"]
   },
   "Bucket": {
     "definition": "A container for objects in S3. Its name is shared across all of S3 and it belongs to one Region.",
@@ -514,9 +442,7 @@
   "Object": {
     "definition": "A file plus its metadata, stored in an S3 bucket under a key.",
     "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html",
-    "aliases": [
-      "Objects"
-    ]
+    "aliases": ["Objects"]
   },
   "Bucket policy": {
     "definition": "A resource policy attached to an S3 bucket that says who may do what with the bucket and its objects.",
@@ -529,9 +455,7 @@
   "Storage class": {
     "definition": "An S3 setting that trades retrieval speed and price for how often you expect to read an object.",
     "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html",
-    "aliases": [
-      "Storage classes"
-    ]
+    "aliases": ["Storage classes"]
   },
   "Short polling": {
     "definition": "An SQS receive that answers at once, even with an empty result, by checking only some of the queue servers.",
