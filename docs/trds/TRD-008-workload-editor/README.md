@@ -13,7 +13,7 @@ status: draft · owner: Matheus · reviewed: 2026-12-16 · PRD: ../../product/pr
 | `ids.ts` | `WORKLOADS_KEY`, versions, `KUBERNETES_VERSION`, `API_VERSIONS`, lesson ids |
 | `model.ts` | zod schemas and types, `readWorkloads` / `readWorkloadsSafe` / `clusterWorkloads`, `MIGRATIONS` |
 | `validate.ts` | semantic checks per object (`issuesOf`, `blockingIssues`), name, label, port and Fargate-size predicates |
-| `edit.ts` | pure patches: `addObject`, `updateObject`, `removeObject`, `addNamespace`, `removeNamespace`, `removeCluster`, `checkObject` (form validation), `asRecipe` |
+| `edit.ts` | pure patches: `addObject`, `updateObject`, `removeObject`, `addNamespace`, `removeNamespace`, `removeCluster`, `checkObject` (form validation), `removeObjectChecked`, `removeNamespaceChecked` (removal plus `introduces`), `asRecipe` |
 | `manifests.ts` | `deploymentManifest` and siblings, `clusterYaml`, `taskDefinitionJson`, `ecsServiceJson`, `manifestText` (the text beside a form) |
 | `topology.ts` | `podsOf`, `readyPods`, `endpointsOf`, `selectorChoices`, `backendsOf`, `targetOf`, `readiness` |
 | `rules.ts` | 26 rules `wl.*` (discovered by `core/bootstrap.ts`) |
@@ -34,6 +34,10 @@ status: draft · owner: Matheus · reviewed: 2026-12-16 · PRD: ../../product/pr
     ecsServices: { id, name, taskDefinitionId, desiredCount, launchType }[] } } }
 ```
 
+## 2b. Edit policy (final)
+
+Creating and editing is allowed incrementally, with the findings shown before submit. Removing something that other objects depend on reports what breaks. Concretely: `checkObject` returns the form's own issues, the rules return the referential findings, and `removeObjectChecked(design, clusterId, kind, id)` returns `{ design, introduces, warnings, resolved }` where `introduces` holds the blocking findings the removal creates (for example `wl.ingress.missing-service` when the Service an Ingress uses is deleted). The UI shows them before it commits; the removal itself is not refused. No-op edits return the same design object; editing never throws on corrupt stored data (ADR-0013 items 3, 6 and 7). Rule `wl.ingress.spec` also covers a rule with a host and no path, and the manifest omits such a rule.
+
 ## 3. Requirement trace (domain side)
 
 | REQ | Where proven |
@@ -42,7 +46,7 @@ status: draft · owner: Matheus · reviewed: 2026-12-16 · PRD: ../../product/pr
 | REQ-008.2 | `edit.test.ts`, `topology.test.ts` (one pod per replica), `manifests.test.ts` (Deployment YAML shows the fields), `rules.test.ts` Deployment validity |
 | REQ-008.3 | `topology.test.ts` (selector choices, endpoints), `rules.test.ts` Service validity |
 | REQ-008.4 | `rules.test.ts` `wl.service.no-endpoints` |
-| REQ-008.5 | `rules.test.ts` `wl.ingress.missing-service` blocks; port mismatch warns |
+| REQ-008.5 | `robustness.test.ts` (rule without paths, removal `introduces`), `rules.test.ts` `wl.ingress.missing-service` blocks; port mismatch warns |
 | REQ-008.6 | `rules.test.ts` HPA target missing and min > max block |
 | REQ-008.7 | `topology.test.ts` (not-ready pod receives 0 requests, `readyPods`), `rules.test.ts` probes |
 | REQ-008.8 | `manifests.test.ts`: schema validation of every kind, determinism, property tests of "any valid form input yields valid YAML" |
