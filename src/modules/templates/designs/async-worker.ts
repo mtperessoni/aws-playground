@@ -84,11 +84,11 @@ export default defineTemplate({
     entryNodeId: 'users',
     work: { readRatio: 0, payloadKb: 2, cpuMs: 500, dbQueries: 1, cacheHitRatio: 0 },
     rationale:
-      'A spike of 5,000 jobs per second, each taking half a second of worker time, is more than the workers can drain while it lasts.',
+      'A spike of 5,000 jobs per second, each needing half a second of CPU, is far more than the workers can run: at 512 MB a job takes about 1.7 s of Lambda time, so the default 1,000 concurrent executions drain about 580 jobs per second.',
   },
   expected: {
     summary:
-      'Nothing fails: the API keeps accepting jobs, the queue backlog grows while the spike lasts because the workers run at their concurrency limit, and it drains once the spike ends.',
+      'Nothing fails: the API keeps accepting jobs and the queue absorbs the spike. The backlog grows while the spike lasts because the workers run at their concurrency limit, then drains slowly, at the few jobs per second the workers have spare above the normal traffic.',
     firstFailure: null,
   },
 })

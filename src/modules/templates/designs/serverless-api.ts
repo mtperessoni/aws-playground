@@ -24,7 +24,7 @@ export default defineTemplate({
       id: 'handler',
       parent: reg,
       name: 'orders-handler',
-      config: { runtime: 'nodejs22.x', architecture: 'arm64', memoryMb: 512, timeoutSeconds: 10 },
+      config: { runtime: 'nodejs22.x', architecture: 'arm64', memoryMb: 1769, timeoutSeconds: 10 },
     })
     const table = b.node('dynamodb', {
       id: 'orders',
@@ -45,7 +45,7 @@ export default defineTemplate({
     },
     {
       nodeId: 'handler',
-      why: 'The Lambda function holds your business logic and runs only while a request is in flight, so you pay for use and manage no servers.',
+      why: 'The Lambda function holds your business logic and runs only while a request is in flight, so you pay for use and manage no servers, and at 1,769 MB it gets the equivalent of one full vCPU.',
       lesson: { lessonId: 'lambda', section: 'how-it-works' },
     },
     {
@@ -65,7 +65,7 @@ export default defineTemplate({
   },
   expected: {
     summary:
-      'Lambda and DynamoDB scale to the load, but API Gateway serves only its account throttle and rejects the rest with throttling errors.',
+      'API Gateway serves only its account throttle (about 10,000 requests per second) and rejects the rest with 429 errors. Lambda has the same ceiling at the default quotas (ten requests per second for each of its 1,000 concurrent executions), so a bigger function would not lift it, and DynamoDB on-demand has room to spare.',
     firstFailure: {
       nodeId: 'api',
       componentId: 'api-gateway',

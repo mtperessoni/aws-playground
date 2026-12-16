@@ -1,4 +1,4 @@
-import type { EdgeOverlay, NodeOverlay, OverlayStatus } from '../shell/overlayStore'
+import type { EdgeOverlay, NodeOverlay, OverlayStatus, VirtualEdge } from '../shell/overlayStore'
 import type { NodeState, SimulationResult } from './types'
 import { ERROR_CAUSES, type ErrorRates, zeroErrors } from './types'
 
@@ -164,7 +164,7 @@ export class PlaybackController {
   }
 
   /** What the canvas paints for the current frame (REQ-004.11). */
-  overlay(): { nodes: Record<string, NodeOverlay>; edges: Record<string, EdgeOverlay> } {
+  overlay(): Overlay {
     return overlayAt(this.result, this.position - 1)
   }
 }
@@ -223,16 +223,54 @@ const STATUS: Record<NodeState, OverlayStatus> = {
 }
 
 /** Canvas overlay for tick `index`: node colour by state, edge thickness by throughput (REQ-004.11). */
-export function overlayAt(
-  result: SimulationResult,
-  index: number,
-): { nodes: Record<string, NodeOverlay>; edges: Record<string, EdgeOverlay> } {
+export interface Overlay {
+  nodes: Record<string, NodeOverlay>
+  edges: Record<string, EdgeOverlay>
+  /** Telemetry flows of observability agents (REQ-009.4): hand them to `useOverlayStore.set({ virtualEdges })`. */
+  virtualEdges: VirtualEdge[]
+}
+
+function formatRate(kbPerS: number): string {
+  const perMinute = kbPerS * 60
+  return perMinute >= 1024
+    ? `${(perMinute / 1024).toFixed(1)} MB/min`
+    : `${Math.round(perMinute)} KB/min`
+}
+
+/** The telemetry edges of tick `index`: an animated edge while data flows, a still one when it cannot. */
+export function telemetryEdgesAt(result: SimulationResult, index: number): VirtualEdge[] {
+  if (index < 0 || index >= result.ticks) return []
+  return result.telemetry.map((f) => {
+    const kbPerS = f.kbPerS[index] ?? 0
+    return {
+      id: `telemetry:${f.id}`,
+      source: f.source,
+      target: f.target,
+      kind: 'telemetry' as const,
+      label: f.ships
+        ? `${f.destination} · ${formatRate(kbPerS)}`
+        : `${f.destination} · no path out${f.reason ? `: ${f.reason}` : ''}`,
+      animated: f.ships && kbPerS > 0,
+    }
+  })
+}
+
+/** Canvas overlay for tick `index`: node colour by state, edge thickness by throughput (REQ-004.11). */
+export function overlayAt(result: SimulationResult, index: number): Overlay {
   const frame = frameAt(result, index)
   const nodes: Record<string, NodeOverlay> = {}
   const edges: Record<string, EdgeOverlay> = {}
-  if (!frame) return { nodes, edges }
+  if (!frame) return { nodes, edges, virtualEdges: [] }
+  const onPath = new Set(result.order)
   for (const [id, n] of Object.entries(frame.nodes)) {
-    const label = result.nodes[id]?.metricLabel ?? ''
+    const series = result.nodes[id]
+    if (!onPath.has(id)) {
+      // A node beside the request path (a NAT gateway): show the data it processes.
+      const kb = series?.metrics.processedKbPerS?.[index]
+      nodes[id] = { status: 'ok', ...(kb !== undefined ? { badge: formatRate(kb) } : {}) }
+      continue
+    }
+    const label = series?.metricLabel ?? ''
     nodes[id] = {
       status: STATUS[n.state],
       utilization: n.utilisation,
@@ -250,5 +288,5 @@ export function overlayAt(
       label: `${Math.round(e.rate).toLocaleString('en-US')} req/s`,
     }
   }
-  return { nodes, edges }
+  return { nodes, edges, virtualEdges: telemetryEdgesAt(result, index) }
 }

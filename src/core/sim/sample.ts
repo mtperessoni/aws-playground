@@ -129,6 +129,7 @@ export function downsampleResult(result: SimulationResult, maxPoints: number): S
     time: downsample(result.time, maxPoints, 'last'),
     nodes,
     edges,
+    telemetry: result.telemetry.map((f) => ({ ...f, kbPerS: mean(f.kbPerS) })),
     totals: {
       offered: mean(t.offered),
       served: mean(t.served),

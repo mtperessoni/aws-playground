@@ -1,9 +1,11 @@
 import type { JsonObject } from '../../json'
 import { assume, cite, DOCS, ec2Constants, ec2Spec } from '../constants'
+import { overheadConstants, overheadShare } from '../extensions'
 import { type FluidQueueState, fluidQueueStep } from '../math/fluidQueue'
 import type {
   ConstantUse,
   EntryVerdict,
+  HostOverhead,
   LimitInfo,
   ModelContext,
   ModelInstance,
@@ -61,6 +63,8 @@ export function instanceParams(
     idPrefix?: string
     cpuMultiplier?: number
     cpuOverheadFraction?: number
+    /** What agents on the host cost it (PRD-009): their CPU share lowers the capacity. */
+    overhead?: HostOverhead
     timeoutMs?: number
   } = {},
 ): ServerPoolParams {
@@ -68,6 +72,8 @@ export function instanceParams(
   const spec = ec2Spec(instanceType)
   const mode = str(config, 'cpuMode', CPU_MODES, 'unlimited')
   const constants = ec2Constants(instanceType, opts.idPrefix ?? 'ec2')
+  const agents = opts.overhead ? overheadShare(opts.overhead, 'instance') : undefined
+  if (opts.overhead) constants.push(...overheadConstants(opts.overhead))
   const burst =
     spec.baselinePerVcpu === undefined
       ? undefined
@@ -102,7 +108,10 @@ export function instanceParams(
     networkGbps: spec.networkGbps,
     burst,
     cpuMultiplier: opts.cpuMultiplier ?? 1,
-    cpuOverheadFraction: Math.min(0.95, Math.max(0, opts.cpuOverheadFraction ?? 0)),
+    cpuOverheadFraction: Math.min(
+      0.95,
+      Math.max(0, (opts.cpuOverheadFraction ?? 0) + (agents?.cpuFraction ?? 0)),
+    ),
     baseLatencyMs: num(config, 'baseLatencyMs', DEFAULT_BASE_LATENCY_MS),
     timeoutMs: opts.timeoutMs,
     constants,
@@ -267,6 +276,7 @@ export class ServerPool {
       load: fq.load,
       capacity: fq.capacity,
       metrics,
+      hostCounts: { instance: n },
       events,
     }
   }

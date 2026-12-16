@@ -135,7 +135,8 @@ export function queueModel(opts: QueueModelOptions): SimModel {
     create(ctx): ModelInstance {
       const q = new MessageQueue(
         opts.params(ctx),
-        ctx.downstream.map((d) => d.nodeId),
+        // A queue pointing at a queue is a dead-letter link, not a consumer.
+        ctx.downstream.filter((d) => d.role !== 'queue').map((d) => d.nodeId),
       )
       return {
         metricLabel: 'messages',

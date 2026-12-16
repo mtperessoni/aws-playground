@@ -109,6 +109,14 @@ export type SimEventKind =
   | 'fail-open'
   | 'quota-exhausted'
   | 'credits-depleted'
+  | 'pod-pending'
+  | 'pod-scheduled'
+  | 'hpa-scale'
+  | 'node-launching'
+  | 'node-ready'
+  | 'node-failed'
+  | 'pods-evicted'
+  | 'task-scale'
 
 export interface SimEventDraft {
   kind: SimEventKind
@@ -140,6 +148,12 @@ export interface StepOutput {
   quotas?: Record<string, QuotaSample>
   /** Extra series by name (`connections`, `cpuCredits`, `lcu`, ...). */
   metrics?: Record<string, number>
+  /**
+   * How many of each thing a host runs right now, for per-host overhead and telemetry (REQ-009.5):
+   * `instance` (EC2 instances, ECS container instances), `node` (Kubernetes nodes), `pod` (pods or
+   * tasks), `environment` (Lambda execution environments). `node:<nodeGroupId>` counts one node group.
+   */
+  hostCounts?: Record<string, number>
   events?: SimEventDraft[]
 }
 
@@ -227,6 +241,10 @@ export interface ModelContext {
   downstream: NeighbourRef[]
   /** Availability zone of a node: the `az` ancestor, else the `az` config of it or an ancestor. */
   azOf(nodeId: string): string
+  /** What observability agents on this host (or inside it) cost it (PRD-009); empty without agents. */
+  overhead: HostOverhead
+  /** Faults injected into this node or something inside it (a node failure), by simulated time. */
+  faults: Fault[]
 }
 
 export interface EntryVerdict {
@@ -278,6 +296,11 @@ export interface NodeSeries {
   state: NodeState[]
   /** First time each limit caused errors on this node. */
   firstHits: Record<string, { t: number; cause: ErrorCause }>
+  /**
+   * True when every request reaches this node through a queue. Working at its limit then is the
+   * design doing its job (the queue holds the backlog), so saturation alone is not a failure.
+   */
+  buffered: boolean
   limits: Record<string, LimitInfo>
 }
 
@@ -331,6 +354,8 @@ export interface SimulationResult {
   events: SimEvent[]
   assumptions: Assumption[]
   warnings: Explanation[]
+  /** One entry per agent that ships telemetry (REQ-009.4): the data of the virtual edges. */
+  telemetry: TelemetryFlowSeries[]
 }
 
 export interface SimulationOptions {
@@ -342,6 +367,8 @@ export interface SimulationOptions {
   noise?: 'poisson' | 'none'
   /** Use these models instead of the registered ones (tests, comparisons). */
   models?: readonly SimModel[]
+  /** Faults to inject; default: the ones stored in `design.extensions.simulation.faults`. */
+  faults?: Fault[]
   /** Called about every 2 % of the run with the ticks done and the total (not part of the result). */
   onProgress?: (done: number, total: number) => void
   /** Abort the run: it throws `SimulationCancelled` at the next check. */
@@ -358,4 +385,98 @@ export interface RunProblem {
 export interface RunCheck {
   ok: boolean
   problems: RunProblem[]
+}
+
+// ----- faults (REQ-007.10) -----
+
+/** Something that goes wrong on purpose during a run. */
+export interface Fault {
+  kind: 'node-failure'
+  /** The node group, cluster or ECS cluster whose nodes fail (a canvas node id). */
+  targetId: string
+  /** Simulated seconds from the start of the run. */
+  atS: number
+  /** How many nodes fail (default 1). */
+  count?: number
+}
+
+// ----- extensions: modules that touch other modules' nodes (observability agents) -----
+
+export type OverheadScope = 'instance' | 'node' | 'pod' | 'function'
+
+/** What one agent costs the thing it runs on (all numbers are the module's, each with a source). */
+export interface OverheadContribution {
+  /** The agent node id. */
+  sourceId: string
+  label: string
+  /**
+   * Where it runs: on every `instance` of an EC2 host, on every Kubernetes or ECS `node`
+   * (DaemonSet, daemon), next to every `pod` or task (sidecar), inside every Lambda `function`.
+   */
+  scope: OverheadScope
+  /** Share of the host's CPU it takes, 0..1. */
+  cpuFraction: number
+  memoryMb: number
+  /** Limit a node-scope contribution to one node group, or a pod-scope one to one Fargate profile. */
+  groupId?: string
+  profileId?: string
+  constants: ConstantUse[]
+}
+
+export interface HostOverhead {
+  contributions: OverheadContribution[]
+}
+
+export const NO_OVERHEAD: HostOverhead = { contributions: [] }
+
+/** One agent that ships telemetry from a host (the module's plan, REQ-009.4 and .5). */
+export interface TelemetryFlowSpec {
+  id: string
+  agentId: string
+  /** The canvas node the learner attached the agent to. */
+  hostId: string
+  mode: string
+  /** `node` of `hostCounts` the agent runs once per. */
+  perUnit: 'instance' | 'node' | 'pod' | 'environment'
+  /** The backend node, when one is drawn; else the telemetry goes to `external:<destination>`. */
+  backendId?: string
+  destination: string
+  signals: string[]
+  /** False when the host has no path out: the flow is drawn as stopped. */
+  ships: boolean
+  /** Why it does not ship, in learner words. */
+  reason?: string
+  /** The NAT gateway whose processed data grows. */
+  natGatewayId?: string
+  /** Kilobytes per minute one unit ships (assumed). */
+  kbPerMinute: number
+  constants: ConstantUse[]
+}
+
+/** The series of one telemetry flow, for the overlay's virtual edges (REQ-009.4). */
+export interface TelemetryFlowSeries {
+  id: string
+  agentId: string
+  hostId: string
+  /** Where the edge starts: the host's canvas node. */
+  source: string
+  /** The backend node id, or `external:<name>` for a destination outside the design. */
+  target: string
+  destination: string
+  mode: string
+  signals: string[]
+  ships: boolean
+  reason?: string
+  natGatewayId?: string
+  /** Kilobytes per second shipped, per tick. */
+  kbPerS: number[]
+}
+
+/** A module's hook into other modules' nodes. Registered with `registerSimExtension`. */
+export interface SimExtension {
+  id: string
+  /** The overhead of agents on this traffic node (or inside it). */
+  hostOverhead?(design: Design, node: DesignNode): OverheadContribution[]
+  /** Every telemetry flow in the design. */
+  telemetry?(design: Design): TelemetryFlowSpec[]
 }

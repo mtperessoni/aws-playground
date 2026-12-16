@@ -115,7 +115,9 @@ function nodeCandidate(node: NodeSeries, order: number): Candidate | undefined {
     const arrival = node.arrival[i] ?? 0
     if (arrival <= 0) continue
     const errorFraction = totalErrors(node, i) / arrival
-    const sat = node.state[i] === 'saturated' || node.state[i] === 'down'
+    // A consumer behind a queue that runs at its limit is the design working: the backlog waits
+    // in the queue. It still fails when it is down or when requests error.
+    const sat = (node.state[i] === 'saturated' && !node.buffered) || node.state[i] === 'down'
     if (errorFraction >= FAILURE_ERROR_RATE || sat) {
       return {
         nodeId: node.id,
@@ -133,7 +135,6 @@ function describeFailure(result: SimulationResult, c: Candidate): FirstFailure {
   const node = result.nodes[c.nodeId] as NodeSeries
   const i = c.tick
   const atS = result.time[i] ?? 0
-  const cause = c.signal === 'blocked' ? 'blocked' : dominantCause(node, i)
 
   // The limit that caused the first errors (or, with none, the one limit the node declares).
   const hits = Object.entries(node.firstHits).sort((a, b) => a[1].t - b[1].t)
@@ -141,6 +142,11 @@ function describeFailure(result: SimulationResult, c: Candidate): FirstFailure {
     hits[0]?.[0] ??
     (Object.keys(node.limits).length === 1 ? Object.keys(node.limits)[0] : undefined)
   const info = limitId ? node.limits[limitId] : undefined
+  // A node that is only saturated so far has no errors yet: its first limit tells what will follow.
+  const cause: ErrorCause | undefined =
+    c.signal === 'blocked'
+      ? 'blocked'
+      : (dominantCause(node, i) ?? (limitId ? node.firstHits[limitId]?.cause : undefined))
   const constant = info?.constantId
     ? result.assumptions.find((a) => a.id === info.constantId && a.nodeIds.includes(node.id))
     : undefined
@@ -205,10 +211,12 @@ export function findFirstFailure(result: SimulationResult): FirstFailure | null 
   if (candidates.length === 0) return null
   candidates.sort(
     (a, b) =>
+      // At the same tick the component nearest the clients wins: it is where a request is first
+      // refused or held back, and what comes after it only sees what it let through.
       a.tick - b.tick ||
+      a.order - b.order ||
       (a.signal === 'errors' ? 0 : 1) - (b.signal === 'errors' ? 0 : 1) ||
-      b.errorFraction - a.errorFraction ||
-      a.order - b.order,
+      b.errorFraction - a.errorFraction,
   )
   const first = candidates[0] as Candidate
   const failure = describeFailure(result, first)

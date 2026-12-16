@@ -298,3 +298,40 @@ describe('load balancers', () => {
     expect(row?.value).toBe(500)
   })
 })
+
+describe('REQ-009.5 an agent in a Lambda function', () => {
+  it('REQ-009.5 the extension takes its memory out of the function memory size, so the function gets less CPU', () => {
+    const profile = { targetRps: 10, durationS: 10, work: { cpuMs: 100 } }
+    const withAgent = (agent: boolean): Design => {
+      const design = chain(
+        [{ type: 'api-gateway' }, { type: 'lambda', config: { memoryMb: 512 } }],
+        profile,
+      )
+      if (!agent) return design
+      const fn = design.nodes.find((n) => n.type === 'lambda')?.id ?? ''
+      return {
+        ...design,
+        nodes: [
+          ...design.nodes,
+          {
+            id: 'agent',
+            type: 'agent-datadog',
+            parentId: null,
+            position: { x: 0, y: 0 },
+            name: 'datadog',
+            config: { mode: 'lambda-extension' },
+          },
+        ],
+        edges: [
+          ...design.edges,
+          { id: 'e-agent', source: 'agent', target: fn, type: 'traffic', config: {} },
+        ],
+      }
+    }
+    const plain = byType(runSimulation(withAgent(false), undefined, opts), 'lambda')
+    const loaded = byType(runSimulation(withAgent(true), undefined, opts), 'lambda')
+    // 512 MB gives 512 / 1769 of a vCPU; Datadog's extension (60 MB, assumed) leaves 452 MB
+    expect(loaded?.latencyMean[5]).toBeGreaterThan(plain?.latencyMean[5] ?? 0)
+    expect((loaded?.latencyMean[5] ?? 0) / (plain?.latencyMean[5] ?? 1)).toBeCloseTo(512 / 452, 1)
+  })
+})

@@ -4,6 +4,8 @@ import { canReach } from '../reachability'
 import type { Explanation } from '../rules/types'
 import { assume } from './constants'
 import { buildContext, modelLookup, TRAFFIC_EDGE } from './context'
+import { telemetryOf } from './extensions'
+import { getFaults } from './faults'
 import { ex } from './kinds/common'
 import { passThroughModel } from './kinds/passThrough'
 import {
@@ -22,6 +24,7 @@ import {
   type EdgeSeries,
   ERROR_CAUSES,
   type ErrorRates,
+  type Fault,
   type Latency,
   type ModelInstance,
   NO_LATENCY,
@@ -36,6 +39,8 @@ import {
   type SimulationResult,
   type StepOutput,
   type TargetView,
+  type TelemetryFlowSeries,
+  type TelemetryFlowSpec,
   type TotalsSeries,
   zeroErrors,
 } from './types'
@@ -117,6 +122,13 @@ interface NodeRuntime {
   timeoutMs: number
   series: NodeSeries
   az: string
+}
+
+interface FlowRuntime {
+  spec: TelemetryFlowSpec
+  /** The traffic node the host lives in (the host itself, or its nearest ancestor in the run). */
+  host: NodeRuntime | undefined
+  series: TelemetryFlowSeries
 }
 
 interface FanEdge {
@@ -304,6 +316,7 @@ function newNodeSeries(rt: {
     metrics: {},
     state: [],
     firstHits: {},
+    buffered: false,
     limits: rt.instance.limits(),
   }
 }
@@ -344,6 +357,8 @@ export class Simulator {
   private tick = 0
   private readonly design: Design
   private readonly options: SimulationOptions
+  private readonly faults: Fault[]
+  private flows: FlowRuntime[] = []
 
   constructor(
     design: Design,
@@ -352,6 +367,7 @@ export class Simulator {
   ) {
     this.design = design
     this.options = options
+    this.faults = options.faults ?? getFaults(design)
     this.profile = parseLoadProfile(profileInput ?? getLoadProfile(design) ?? {})
     const tickMs = Math.min(10_000, Math.max(100, options.tickMs ?? 1000))
     this.dt = tickMs / 1000
@@ -417,7 +433,7 @@ export class Simulator {
         )
         model = passThroughModel({ type: node.type })
       }
-      const ctx = buildContext(design, node, this.profile, this.dt, lookup)
+      const ctx = buildContext(design, node, this.profile, this.dt, lookup, this.faults)
       const instance = model.create(ctx)
       const rt: NodeRuntime = {
         id,
@@ -470,6 +486,11 @@ export class Simulator {
     // A spare Clients node with no connection sends nothing; the rest share the profile.
     for (const rt of this.order) if (rt.isSource && rt.outgoing.length > 0) this.sources.push(rt)
 
+    for (const rt of this.order) {
+      rt.series.buffered =
+        rt.incoming.length > 0 && rt.incoming.every((e) => e.source.instance.async === true)
+    }
+
     // Entry-point timeout: the nearest entry that declares one, else the client's (REQ-004.5).
     for (const rt of this.order) {
       const own = rt.instance.timeoutMs
@@ -478,7 +499,37 @@ export class Simulator {
       else rt.timeoutMs = Math.min(...rt.incoming.map((e) => e.source.timeoutMs))
     }
 
+    this.buildFlows(design, runtimes)
     this.collectAssumptions()
+  }
+
+  private buildFlows(design: Design, runtimes: Map<string, NodeRuntime>): void {
+    const index = indexDesign(design)
+    for (const spec of telemetryOf(design)) {
+      let host: NodeRuntime | undefined = runtimes.get(spec.hostId)
+      for (const a of host ? [] : index.ancestors(spec.hostId)) {
+        host = runtimes.get(a.id)
+        if (host) break
+      }
+      this.flows.push({
+        spec,
+        host,
+        series: {
+          id: spec.id,
+          agentId: spec.agentId,
+          hostId: spec.hostId,
+          source: spec.hostId,
+          target: spec.backendId ?? `external:${spec.destination.toLowerCase()}`,
+          destination: spec.destination,
+          mode: spec.mode,
+          signals: spec.signals,
+          ships: spec.ships,
+          reason: spec.reason,
+          natGatewayId: spec.natGatewayId,
+          kbPerS: [],
+        },
+      })
+    }
   }
 
   private collectAssumptions(): void {
@@ -525,6 +576,8 @@ export class Simulator {
       ),
     ]
     for (const c of engine) add(c, '', 'engine')
+    for (const f of this.flows)
+      for (const c of f.spec.constants) add(c, f.spec.agentId, 'telemetry')
     this.assumptions.push(...byKey.values())
   }
 
@@ -640,6 +693,7 @@ export class Simulator {
       fans.set(rt.id, groups)
     }
     for (const [id, p] of nextProbes) this.probes.set(id, p)
+    this.stepFlows(outs)
 
     // Backward pass: what a request that enters each node ends up as.
     const outcome = new Map<string, Outcome>()
@@ -706,6 +760,21 @@ export class Simulator {
     this.totals.latencyP99.push(lat.p99)
     this.time.push(t + dt)
     this.tick++
+  }
+
+  /** Telemetry shipped this tick: one unit per host unit the agent runs on (REQ-009.5). */
+  private stepFlows(outs: Map<string, StepOutput>): void {
+    for (const f of this.flows) {
+      const out = f.host ? outs.get(f.host.id) : undefined
+      const counts = out?.hostCounts
+      const perUnit = f.spec.perUnit
+      let units =
+        counts?.[
+          perUnit === 'node' && f.host?.id !== f.spec.hostId ? `node:${f.spec.hostId}` : perUnit
+        ]
+      units ??= perUnit === 'instance' ? (out?.instances?.serving ?? 1) : 1
+      f.series.kbPerS.push(f.spec.ships ? (f.spec.kbPerMinute / 60) * units : 0)
+    }
   }
 
   private gaussian(): number {
@@ -786,8 +855,15 @@ export class Simulator {
       cache: [],
       queue: [],
     }
+    // A queue pointing at another queue is a dead-letter (redrive) link: that queue only receives
+    // the messages that fail processing too often, so normal traffic never flows along it.
+    const deadLetter: EdgeRuntime[] = []
     for (const er of rt.outgoing) {
       const role = er.target.role
+      if (rt.role === 'queue' && role === 'queue') {
+        deadLetter.push(er)
+        continue
+      }
       // What a CDN or a DNS record points at is an origin: one hop, whatever the origin is.
       if (role && CALL_ROLES.has(role) && rt.role !== 'edge') {
         calls[role as 'database' | 'cache' | 'queue'].push(er)
@@ -858,6 +934,10 @@ export class Simulator {
       })
     }
 
+    for (const er of deadLetter) {
+      er.series.rate.push(0)
+      er.series.blocked.push(0)
+    }
     for (const g of groups) {
       for (const fe of g.edges) {
         const flow = forward * g.calls * fe.share
@@ -893,6 +973,7 @@ export class Simulator {
       pad(er.series.blocked, this.tick)
       edges[er.edge.id] = er.series
     }
+    this.addSideNodes(nodes)
     return {
       version: 1,
       designId: this.design.id,
@@ -910,6 +991,53 @@ export class Simulator {
       events: this.events,
       assumptions: this.assumptions,
       warnings: this.warnings,
+      telemetry: this.flows.map((f) => f.series),
+    }
+  }
+
+  /**
+   * Nodes that are not on the request path but take part in a run: a NAT gateway whose processed
+   * data grows with the telemetry that leaves through it (REQ-009.5). They are in `nodes`, not in
+   * `order`, so the first-failure report never names them.
+   */
+  private addSideNodes(nodes: Record<string, NodeSeries>): void {
+    const index = indexDesign(this.design)
+    const byNat = new Map<string, FlowRuntime[]>()
+    for (const f of this.flows) {
+      const id = f.spec.natGatewayId
+      if (id && f.spec.ships) byNat.set(id, [...(byNat.get(id) ?? []), f])
+    }
+    for (const [id, flows] of byNat) {
+      const node = index.node(id)
+      if (!node || nodes[id]) continue
+      const zeros = () => new Array<number>(this.tick).fill(0)
+      const perS = zeros().map((_, k) => flows.reduce((s, f) => s + (f.series.kbPerS[k] ?? 0), 0))
+      let total = 0
+      const cumulative = perS.map((v) => (total += v * this.dt))
+      nodes[id] = {
+        id,
+        type: node.type,
+        name: node.name || id,
+        role: 'network',
+        metricLabel: 'processed data',
+        arrival: zeros(),
+        served: zeros(),
+        errors: { http5xx: zeros(), throttle: zeros(), timeout: zeros(), blocked: zeros() },
+        queue: zeros(),
+        latencyMean: zeros(),
+        latencyP50: zeros(),
+        latencyP95: zeros(),
+        latencyP99: zeros(),
+        utilisation: zeros(),
+        load: zeros(),
+        capacity: zeros(),
+        quotas: {},
+        metrics: { processedKbPerS: perS, processedKbTotal: cumulative },
+        state: zeros().map(() => 'healthy' as const),
+        firstHits: {},
+        buffered: false,
+        limits: {},
+      }
     }
   }
 }

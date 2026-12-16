@@ -5,6 +5,7 @@
 export * from './autoScalingGroup'
 export * from './cache'
 export * from './cdn'
+export * from './cluster'
 export * from './common'
 export * from './database'
 export * from './entry'

@@ -56,7 +56,7 @@ export const ASG_DEFAULTS = {
 
 /** Reads an auto scaling group's settings from a node's config (keys in TRD-004 section 6). */
 export function asgParams(config: JsonObject, ctx: ModelContext): AsgParams {
-  const pool = instanceParams(config, { idPrefix: 'asg' })
+  const pool = instanceParams(config, { idPrefix: 'asg', overhead: ctx.overhead })
   const min = Math.max(0, Math.floor(num(config, 'minSize', 1)))
   const max = Math.max(min, Math.floor(num(config, 'maxSize', Math.max(min, 3))))
   const desired = Math.min(max, Math.max(min, Math.floor(num(config, 'desiredCapacity', min))))
