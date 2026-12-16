@@ -1,0 +1,14 @@
+# PRD-003 Service rules · 01 Place services inside the VPC
+
+> Load this when you build or change where EC2, Auto Scaling groups, load balancers, RDS or ElastiCache may be placed. Read with ./README.md (non-goals, rows across steps, open questions).
+
+| ID | Requirement (EARS) | Acceptance check | Phase | Evidence |
+|---|---|---|---|---|
+| REQ-003.3 | The playground shall accept an EC2 instance only inside a subnet, and an Auto Scaling group only over one or more subnets of a single VPC, spreading its instances across their AZs. | rule test: EC2 on a VPC refused; ASG over subnets of two VPCs refused | skeleton | docs.aws.amazon.com/autoscaling/ec2/userguide/auto-scaling-benefits.html |
+| REQ-003.4 | The playground shall accept an Application Load Balancer only with subnets in at least two AZs, refuse an internet-facing one in a VPC with no internet gateway, and warn when an internet-facing one sits in private subnets. | rule test: ALB in one AZ refused; internet-facing ALB in a VPC without IGW refused; in private subnets warned | skeleton | docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html |
+| REQ-003.17 | The playground shall refuse a load balancer subnet with fewer than 8 free IP addresses, and warn on an ALB subnet smaller than /27. | rule test: ALB in a /28 with 4 free addresses refused | skeleton | docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html |
+| REQ-003.5 | The playground shall accept a Network Load Balancer with subnets in one or more AZs. | rule test: NLB in one subnet accepted | skeleton | docs.aws.amazon.com/elasticloadbalancing/latest/network/network-load-balancers.html |
+| REQ-003.6 | The playground shall accept an RDS instance only with a DB subnet group covering at least two AZs. | rule test: subnet group in one AZ refused | skeleton | docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html |
+| REQ-003.18 | Where an RDS instance is Multi-AZ, the playground shall place its standby in a different AZ from the primary. | rule test: standby in the primary's AZ refused | skeleton | docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html |
+| REQ-003.19 | Where an RDS instance is publicly accessible, the playground shall require every subnet of its DB subnet group to be public, and warn that the database is exposed. | rule test: public access with one private subnet refused; all public accepted with a warning | skeleton | docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html |
+| REQ-003.7 | The playground shall accept an ElastiCache cluster only through a subnet group of one VPC. | rule test: ElastiCache outside a VPC refused | skeleton | docs.aws.amazon.com/AmazonElastiCache/latest/dg/SubnetGroups.html |
