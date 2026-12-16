@@ -91,6 +91,9 @@ function columnsOf(result: SimulationResult, nodeId: string): Columns {
       cols.instPending = { values: node.instances.pending, agg: 'max' }
       cols.instWarming = { values: node.instances.warming, agg: 'max' }
     }
+    for (const [name, values] of Object.entries(node.metrics)) {
+      cols[`m.${name}`] = { values, agg: 'max' }
+    }
     for (const [name, q] of Object.entries(node.quotas)) {
       cols[`q.${name}.limit`] = { values: q.limit, agg: 'mean' }
       cols[`q.${name}.used`] = { values: q.used, agg: 'mean' }
@@ -223,6 +226,41 @@ export function buildCharts(
             { key: 'instPending', label: t('sim.series.pending') },
             { key: 'instWarming', label: t('sim.series.warming') },
           ]),
+        ),
+      )
+    }
+    // REQ-007.6 to .10: a cluster or an ECS service exposes its pods and nodes as metrics.
+    const has = (key: string) => key in node.metrics
+    if (has('podsDesired')) {
+      charts.push(
+        make(
+          'pods',
+          t('sim.chart.pods'),
+          t('sim.chart.pods.description', { scope }),
+          'count',
+          styled(
+            [
+              { key: 'm.podsDesired', label: t('sim.series.podsDesired') },
+              { key: 'm.podsRunning', label: t('sim.series.podsRunning') },
+              { key: 'm.podsReady', label: t('sim.series.podsReady') },
+              { key: 'm.podsServing', label: t('sim.series.podsServing') },
+            ].filter((d) => has(d.key.slice(2))),
+          ),
+        ),
+        make(
+          'pending',
+          t('sim.chart.pending'),
+          t('sim.chart.pending.description', { scope }),
+          'count',
+          styled(
+            [
+              { key: 'm.podsPending', label: t('sim.series.podsPending') },
+              { key: 'm.podsStarting', label: t('sim.series.podsStarting') },
+              { key: 'm.nodesReady', label: t('sim.series.nodesReady') },
+              { key: 'm.nodesLaunching', label: t('sim.series.nodesLaunching') },
+              { key: 'm.nodesFailed', label: t('sim.series.nodesFailed') },
+            ].filter((d) => has(d.key.slice(2))),
+          ),
         ),
       )
     }

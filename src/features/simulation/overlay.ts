@@ -1,4 +1,4 @@
-import type { EdgeOverlay, NodeOverlay } from '@/core/shell/overlayStore'
+import type { EdgeOverlay, NodeOverlay, VirtualEdge } from '@/core/shell/overlayStore'
 import { getEngine, type SimulationResult } from './engine'
 import { formatRps } from './format'
 import { t } from './i18n'
@@ -14,7 +14,11 @@ const BADGE_ERROR_SHARE = 0.01
 export function buildOverlay(
   result: SimulationResult,
   index: number,
-): { nodes: Record<string, NodeOverlay>; edges: Record<string, EdgeOverlay> } {
+): {
+  nodes: Record<string, NodeOverlay>
+  edges: Record<string, EdgeOverlay>
+  virtualEdges: VirtualEdge[]
+} {
   const engine = getEngine()
   const base = engine.overlayAt(result, index)
   const frame = engine.frameAt(result, index)
@@ -41,7 +45,8 @@ export function buildOverlay(
       } else if (share(n.errors.http5xx) >= BADGE_ERROR_SHARE) {
         badge = t('sim.overlay.failing')
         status = 'fail'
-      } else {
+      } else if (!badge) {
+        // The engine's own badge wins (a NAT gateway shows the telemetry it carries).
         const pct = Math.round(Math.min(1, n.utilisation) * 100)
         badge = `${pct} % ${label}`.trim()
       }
@@ -52,5 +57,6 @@ export function buildOverlay(
   for (const [id, e] of Object.entries(base.edges)) {
     edges[id] = { ...e, label: formatRps(e.rps ?? 0) }
   }
-  return { nodes, edges }
+  // REQ-009.4: telemetry flows of observability agents, drawn as virtual edges.
+  return { nodes, edges, virtualEdges: base.virtualEdges }
 }

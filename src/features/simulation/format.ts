@@ -7,31 +7,41 @@ export function formatInt(n: number): string {
   return Number.isFinite(n) ? INT.format(Math.round(n)) : '-'
 }
 
-const SUFFIXES: [limit: number, div: number, suffix: string][] = [
-  [1e12, 1e12, 'T'],
-  [1e9, 1e9, 'G'],
-  [1e6, 1e6, 'M'],
-  [1e3, 1e3, 'K'],
+const TIERS: [div: number, suffix: string][] = [
+  [1, ''],
+  [1e3, 'K'],
+  [1e6, 'M'],
+  [1e9, 'G'],
+  [1e12, 'T'],
 ]
 
 function trim(n: number, digits: number): string {
   return Number(n.toFixed(digits)).toString()
 }
 
-/** `1500` -> `1.5 K`, `1000000` -> `1 M`, `999` -> `999`. Three significant digits at most. */
+/** Three significant digits at most: 123.4 -> 123, 12.34 -> 12.3, 1.234 -> 1.23. */
+function significant(v: number): string {
+  const abs = Math.abs(v)
+  return trim(v, abs >= 100 ? 0 : abs >= 10 ? 1 : 2)
+}
+
+/**
+ * `1500` -> `1.5 K`, `1000000` -> `1 M`, `999` -> `999`. The value is rounded first and the suffix
+ * chosen after, so 999,999 reads `1 M` and never `1000 K`.
+ */
 export function formatCompact(n: number): string {
   if (!Number.isFinite(n)) return '-'
+  if (n === 0) return '0'
   const abs = Math.abs(n)
-  for (const [limit, div, suffix] of SUFFIXES) {
-    if (abs >= limit) {
-      const v = n / div
-      return `${trim(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2)} ${suffix}`
-    }
+  let tier = 0
+  while (tier < TIERS.length - 1 && abs >= (TIERS[tier + 1] as [number, string])[0]) tier++
+  let text = significant(n / (TIERS[tier] as [number, string])[0])
+  if (Math.abs(Number(text)) >= 1000 && tier < TIERS.length - 1) {
+    tier++
+    text = significant(n / (TIERS[tier] as [number, string])[0])
   }
-  if (abs >= 100) return trim(n, 0)
-  if (abs >= 10) return trim(n, 1)
-  if (abs === 0) return '0'
-  return trim(n, 2)
+  const suffix = (TIERS[tier] as [number, string])[1]
+  return suffix ? `${text} ${suffix}` : text
 }
 
 /** A request rate: `1000000` -> `1 M req/s`. */

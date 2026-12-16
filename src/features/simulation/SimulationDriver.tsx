@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useSelectionStore } from '@/core/shell/selectionStore'
+import { getEngine } from './engine'
 import { useSimStore } from './store'
 
 /** The longest slice of wall time one frame may add, so a background tab does not jump the clock. */
@@ -35,6 +36,15 @@ export function SimulationDriver() {
         const sim = useSimStore.getState()
         if (sim.result?.nodes[id]) sim.setChartNode(id)
       }),
+    [],
+  )
+
+  // The app (or a test) goes away: stop a run in flight and release the worker.
+  useEffect(
+    () => () => {
+      useSimStore.getState().cancel()
+      getEngine().dispose()
+    },
     [],
   )
 
