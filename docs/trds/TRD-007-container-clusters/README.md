@@ -35,7 +35,7 @@ Category `containers`, phase `next`, icon key = id. Keys are a contract for simu
 | `eks-cluster` | yes | `vpc` | `subnetIds` ([]: every subnet of the VPC), `loadBalancerController` b (true), `nodeAutoscaler` `none`/`cluster-autoscaler`/`karpenter` (`cluster-autoscaler`) |
 | `eks-node-group` | no | `eks-cluster` | `subnetIds` ([]: the private subnets, else every subnet), `instanceType` s (`m5.large`, a row of `services/instanceTypes.ts`), `capacityType` `on-demand`/`spot`, `minSize` 1, `desiredSize` 2, `maxSize` 4 |
 | `fargate-profile` | no | `eks-cluster` | `subnetIds` ([]: the private subnets only), `namespace` s (`default`, `*` and `?` wildcards), `labels` s (`app=web,tier=front`, empty = any) |
-| `ecs-cluster` | yes | `vpc` | `subnetIds` (EC2 container instances), `fargate` b (true), `ec2Capacity` b (false), `ec2InstanceType` (`m5.large`), `ec2MinSize` 1, `ec2DesiredSize` 2, `ec2MaxSize` 4 |
+| `ecs-cluster` | yes | `vpc` | `subnetIds` (EC2 container instances), `launchType` `FARGATE`/`EC2`/`BOTH` (`FARGATE`; observability reads it), `ec2InstanceType` (`m5.large`), `ec2MinSize` 1, `ec2DesiredSize` 2, `ec2MaxSize` 4 |
 | `ecs-service` | no | `ecs-cluster` | `launchType` `FARGATE`/`EC2`, `networkMode` `awsvpc`/`bridge`/`host`/`none` (`awsvpc`), `desiredCount` 2, `cpu` 256 (units), `memoryMiB` 512, `subnetIds`, `assignPublicIp` b (false), `scalingMetric` `none`/`cpu`/`memory` (`cpu`), `targetValue` 60, `minCount` 1, `maxCount` 10, `scaleOutCooldownSeconds` 60 and `scaleInCooldownSeconds` 300 (both assumed) |
 
 Schemas refuse `minSize > desiredSize` or `desiredSize > maxSize` (node group, ECS instances) and a desired count outside min and max when ECS scaling is on.
@@ -68,7 +68,7 @@ Edges end at `eks-cluster` or `ecs-service` (the workloads run inside them). Nod
 | `ctr.ecs.in-vpc`, `ctr.ecs.service.in-cluster` | block | 007.5 | placement |
 | `ctr.ecs.fargate-awsvpc` | block | 007.5 | Fargate tasks use awsvpc |
 | `ctr.ecs.fargate-size` | block | 007.5 | a CPU and memory pair Fargate offers |
-| `ctr.ecs.capacity` | warn | 007.5 | the cluster has capacity; EC2 launch type needs EC2 capacity |
+| `ctr.ecs.capacity` | warn | 007.5 | an EC2 service needs EC2 capacity in its cluster; a Fargate service in an EC2-only cluster |
 | `ctr.ecs.instance-type` | warn (assumed) | 007.5 | the playground table knows the type |
 | `ctr.ecs.subnets` | block | 007.5 | awsvpc services use at most 16 existing subnets of one VPC |
 | `ctr.ecs.public-ip` | warn | 007.5 | Fargate in public subnets needs a public IP; a public IP in a private subnet does nothing |
@@ -143,3 +143,17 @@ Not modelled: ECS Managed Instances and Auto Mode (named in the lessons as outsi
 | 3 | Should an ECS cluster also be allowed at the Region level? | No: it is drawn in the VPC of its tasks (ADR-0012) |
 | 4 | ECS scaling cooldown defaults (60 s out, 300 s in) | Assumed, not from the docs |
 | 5 | A Service in a private subnet reaching S3 needs NAT or an endpoint | Not judged yet for pods |
+
+## 11. Terraform (PRD-010, `terraform.ts`)
+
+One mapper per component (`STRICT_TF_COVERAGE=1` passes). Config keys are those of section 2.
+
+| Component | Resources |
+|---|---|
+| `eks-cluster` | `aws_eks_cluster` (`vpc_config.subnet_ids` from the cluster subnets), cluster IAM role with `AmazonEKSClusterPolicy`, output with the cluster name |
+| `eks-node-group` | `aws_eks_node_group` (instance type, min, desired and max are variables; `capacity_type`; `ami_type` follows the instance architecture; `ignore_changes` on `desired_size` when the cluster has a node autoscaler), node role with the three EKS node policies |
+| `fargate-profile` | `aws_eks_fargate_profile` (private subnets, selector namespace is a variable, labels), pod execution role |
+| `ecs-cluster` | `aws_ecs_cluster`; Fargate capacity: `aws_ecs_cluster_capacity_providers` with `FARGATE`; EC2 capacity adds the ECS-optimized AL2023 AMI (SSM parameter), role and instance profile, launch template (registers the instance with `ECS_CLUSTER`), `aws_autoscaling_group` and `aws_ecs_capacity_provider` |
+| `ecs-service` | `aws_ecs_task_definition` (task CPU and memory, network mode, image and container port are variables), `aws_ecs_service` (awsvpc network configuration, security groups by edge, `ignore_changes` on `desired_count` when scaling), execution role on Fargate, a target group and an `aws_lb_listener_rule` (ALB) or `aws_lb_listener` (NLB) per drawn load balancer, `aws_appautoscaling_target` and a target tracking policy when `scalingMetric` is `cpu` or `memory` |
+
+Not generated: the AWS Load Balancer Controller, Kubernetes objects, pods and the task IAM role (the design does not say what a task may call). The default image is `public.ecr.aws/nginx/nginx:1.23` (a variable). The ECS-optimized AMI parameter name is from `retrieve-ecs-optimized_AMI.html`. Observability reads `launchType` on `ecs-service` and `ecs-cluster` (`FARGATE`, `EC2`; a cluster may also say `BOTH`, which it treats as EC2).

@@ -129,6 +129,25 @@ const examples: Example[] = [
     },
   },
   {
+    componentId: CTR.ecsCluster,
+    title: 'An ECS cluster on EC2 container instances with a bridge-mode service',
+    build() {
+      const b = designBuilder('ECS cluster on EC2')
+      const n = network(b)
+      const cluster = b.node(CTR.ecsCluster, {
+        parent: n.vpc,
+        name: 'app-ecs-ec2',
+        config: { launchType: 'EC2', subnetIds: [n.subnetA, n.subnetB] },
+      })
+      b.node(CTR.ecsService, {
+        parent: cluster,
+        name: 'web',
+        config: { launchType: 'EC2', networkMode: 'bridge', cpu: 256, memoryMiB: 512 },
+      })
+      return b.build()
+    },
+  },
+  {
     componentId: CTR.ecsService,
     title: 'An ECS Fargate service behind an internal ALB',
     build() {

@@ -23,3 +23,14 @@ export const WORKLOADS_EXTENSION = 'workloads'
 
 /** Network containers: an edge to one of them is meaningless. */
 export const NETWORK_CONTAINERS: ReadonlySet<string> = new Set(['region', 'az', 'vpc', 'subnet'])
+
+/** Capacity of an ECS cluster (`config.launchType`: `FARGATE`, `EC2` or `BOTH`). Anything else counts as Fargate. */
+export function clusterHasEc2(config: Record<string, unknown>): boolean {
+  const v = String(config.launchType ?? 'FARGATE').toUpperCase()
+  return v === 'EC2' || v === 'BOTH'
+}
+
+export function clusterHasFargate(config: Record<string, unknown>): boolean {
+  const v = String(config.launchType ?? 'FARGATE').toUpperCase()
+  return v !== 'EC2'
+}

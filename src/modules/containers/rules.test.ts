@@ -417,7 +417,7 @@ describe('REQ-007.5 ECS accepts the EC2 and Fargate launch types and needs awsvp
 
   it('accepts bridge mode on the EC2 launch type', () => {
     const s = scene()
-    ecs(s, { launchType: 'EC2', networkMode: 'bridge' }, { ec2Capacity: true })
+    ecs(s, { launchType: 'EC2', networkMode: 'bridge' }, { launchType: 'BOTH' })
     expect(run(s.b.build(), [byId('ctr.ecs.fargate-awsvpc'), byId('ctr.ecs.capacity')])).toEqual([])
   })
 
@@ -444,20 +444,23 @@ describe('REQ-007.5 ECS accepts the EC2 and Fargate launch types and needs awsvp
     ecs(
       ec2,
       { launchType: 'EC2', networkMode: 'bridge', cpu: 100, memoryMiB: 300 },
-      { ec2Capacity: true },
+      { launchType: 'BOTH' },
     )
     expect(run(ec2.b.build(), byId('ctr.ecs.fargate-size'))).toEqual([])
   })
 
-  it('warns when the EC2 launch type has no EC2 capacity, and when a cluster has no capacity at all', () => {
+  it('warns when the EC2 launch type has no EC2 capacity, and when a Fargate service sits in an EC2-only cluster', () => {
     const s = scene()
     ecs(s, { launchType: 'EC2', networkMode: 'bridge' })
     expect(warns(run(s.b.build(), byId('ctr.ecs.capacity')))).toHaveLength(1)
-    const none = scene()
-    ecs(none, {}, { fargate: false, ec2Capacity: false })
-    expect(run(none.b.build(), byId('ctr.ecs.capacity')).map((f) => f.what.key)).toEqual([
-      'ctr.ecs.capacity.none',
+    const only = scene()
+    ecs(only, {}, { launchType: 'EC2' })
+    expect(run(only.b.build(), byId('ctr.ecs.capacity')).map((f) => f.what.key)).toEqual([
+      'ctr.ecs.capacity.fargate',
     ])
+    const both = scene()
+    ecs(both, {}, { launchType: 'BOTH' })
+    expect(run(both.b.build(), byId('ctr.ecs.capacity'))).toEqual([])
   })
 
   it('refuses awsvpc subnets of another VPC and ignores subnets in bridge mode', () => {
@@ -476,7 +479,7 @@ describe('REQ-007.5 ECS accepts the EC2 and Fargate launch types and needs awsvp
     ecs(
       bridge,
       { launchType: 'EC2', networkMode: 'bridge', subnetIds: ['nope'] },
-      { ec2Capacity: true },
+      { launchType: 'BOTH' },
     )
     expect(run(bridge.b.build(), byId('ctr.ecs.subnets'))).toEqual([])
   })
@@ -523,7 +526,7 @@ describe('REQ-007.5 ECS accepts the EC2 and Fargate launch types and needs awsvp
 
   it('warns about a container instance type the playground has no data for', () => {
     const s = scene()
-    ecs(s, {}, { ec2Capacity: true, ec2InstanceType: 'x99.mega' })
+    ecs(s, {}, { launchType: 'EC2', ec2InstanceType: 'x99.mega' })
     expect(warns(run(s.b.build(), byId('ctr.ecs.instance-type')))).toHaveLength(1)
   })
 })

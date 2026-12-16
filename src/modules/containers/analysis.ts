@@ -2,8 +2,8 @@ import { indexDesign } from '@/core/design/design'
 import type { Design, DesignNode } from '@/core/design/schema'
 import type { RuleContext } from '@/core/rules/types'
 import { getInstanceType, type InstanceTypeSpec } from '@/modules/services/instanceTypes'
-import { flag, num, str } from '@/modules/services/topology'
-import { CTR } from './ids'
+import { num, str } from '@/modules/services/topology'
+import { CTR, clusterHasEc2 } from './ids'
 import {
   distribute,
   type FargatePlacement,
@@ -104,7 +104,7 @@ function ecsUse(ctx: RuleContext): EcsUse {
     add(out.peak, ids, scaling ? Math.max(desired, num(svc.config, 'maxCount', desired)) : desired)
   }
   for (const cluster of ctx.index.nodesOfType(CTR.ecsCluster)) {
-    if (!flag(cluster.config, 'ec2Capacity')) continue
+    if (!clusterHasEc2(cluster.config)) continue
     const ids = pickSubnets(ctx, cluster, 'private-first').subnets.map((s) => s.id)
     const desired = num(cluster.config, 'ec2DesiredSize', 0)
     add(out.desired, ids, desired)

@@ -4,7 +4,7 @@ import { getInstanceType } from '@/modules/services/instanceTypes'
 import { ex, flag, nameOf, num, str } from '@/modules/services/topology'
 import { analyzeContainers } from './analysis'
 import { fargateMemoryHint, isValidFargateSize } from './fargateSizes'
-import { CTR } from './ids'
+import { CTR, clusterHasEc2, clusterHasFargate } from './ids'
 import { AWS, listProblems, noSubnets, placementRule } from './kit'
 import { baseFreeAddresses, pickSubnets } from './topology'
 
@@ -106,21 +106,26 @@ const ecsCapacity: Rule = {
   evaluate(ctx) {
     const out: Violation[] = []
     for (const node of ctx.index.nodesOfType(CTR.ecsCluster)) {
-      const ec2 = flag(node.config, 'ec2Capacity')
-      if (!flag(node.config, 'fargate', true) && !ec2)
-        out.push({
-          nodeIds: [node.id],
-          discriminator: 'none',
-          what: ex(
-            'ctr.ecs.capacity.none',
-            '{{name}} has neither Fargate nor EC2 capacity: its tasks have nowhere to run.',
-            { name: nameOf(node) },
-          ),
-          why: ex(
-            'ctr.ecs.capacity.none.why',
-            'A cluster runs tasks on Fargate, on EC2 container instances, or both. Turn one on.',
-          ),
-        })
+      const ec2 = clusterHasEc2(node.config)
+      if (!clusterHasFargate(node.config)) {
+        for (const svc of ctx.index.children(node.id)) {
+          if (svc.type !== CTR.ecsService || str(svc.config, 'launchType', 'FARGATE') !== 'FARGATE')
+            continue
+          out.push({
+            nodeIds: [node.id, svc.id],
+            discriminator: `fargate:${svc.id}`,
+            what: ex(
+              'ctr.ecs.capacity.fargate',
+              'The service {{service}} uses the Fargate launch type but {{name}} runs on EC2 capacity only.',
+              { service: nameOf(svc), name: nameOf(node) },
+            ),
+            why: ex(
+              'ctr.ecs.capacity.fargate.why',
+              'A cluster lists the capacity its tasks run on (Fargate, EC2 or both) and this one lists EC2 only. Set the cluster capacity to Fargate and EC2, or move the service to the EC2 launch type.',
+            ),
+          })
+        }
+      }
       if (ec2) continue
       for (const svc of ctx.index.children(node.id)) {
         if (svc.type !== CTR.ecsService || str(svc.config, 'launchType', 'FARGATE') !== 'EC2')
@@ -155,7 +160,7 @@ const ecsInstanceType: Rule = {
   evaluate(ctx) {
     const out: Violation[] = []
     for (const node of ctx.index.nodesOfType(CTR.ecsCluster)) {
-      if (!flag(node.config, 'ec2Capacity')) continue
+      if (!clusterHasEc2(node.config)) continue
       const type = str(node.config, 'ec2InstanceType', 'm5.large')
       if (getInstanceType(type)) continue
       out.push({

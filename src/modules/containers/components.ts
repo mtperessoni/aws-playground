@@ -36,6 +36,7 @@ const CLUSTER_MIN = { width: 300, height: 180 }
 
 export const NODE_AUTOSCALERS = ['none', 'cluster-autoscaler', 'karpenter'] as const
 export const LAUNCH_TYPES = ['FARGATE', 'EC2'] as const
+export const CLUSTER_CAPACITY = ['FARGATE', 'EC2', 'BOTH'] as const
 export const NETWORK_MODES = ['awsvpc', 'bridge', 'host', 'none'] as const
 export const ECS_SCALING_METRICS = ['none', 'cpu', 'memory'] as const
 
@@ -187,8 +188,7 @@ const ecsCluster: ComponentDefinition = {
   minSize: CLUSTER_MIN,
   defaultConfig: {
     subnetIds: [],
-    fargate: true,
-    ec2Capacity: false,
+    launchType: 'FARGATE',
     ec2InstanceType: 'm5.large',
     ec2MinSize: 1,
     ec2DesiredSize: 2,
@@ -197,8 +197,7 @@ const ecsCluster: ComponentDefinition = {
   configSchema: z
     .looseObject({
       subnetIds: idListSchema,
-      fargate: z.boolean(),
-      ec2Capacity: z.boolean(),
+      launchType: z.enum(CLUSTER_CAPACITY),
       ec2InstanceType: z.string().min(1),
       ec2MinSize: z.number().int().min(0),
       ec2DesiredSize: z.number().int().min(0),
@@ -212,23 +211,22 @@ const ecsCluster: ComponentDefinition = {
       'Subnets of the EC2 container instances. Empty: the private subnets of the VPC.',
     ),
     {
-      kind: 'switch',
-      key: 'fargate',
-      label: 'Fargate capacity',
-      help: 'Run tasks on Fargate: AWS owns the servers.',
-    },
-    {
-      kind: 'switch',
-      key: 'ec2Capacity',
-      label: 'EC2 capacity',
-      help: 'Run tasks on container instances that you size and patch.',
+      kind: 'select',
+      key: 'launchType',
+      label: 'Capacity',
+      help: 'Fargate: AWS owns the servers. EC2: container instances that you size and patch.',
+      options: [
+        { value: 'FARGATE', label: 'Fargate' },
+        { value: 'EC2', label: 'EC2 container instances' },
+        { value: 'BOTH', label: 'Fargate and EC2' },
+      ],
     },
     {
       kind: 'select',
       key: 'ec2InstanceType',
       label: 'Container instance type',
       options: INSTANCE_TYPE_OPTIONS,
-      visibleWhen: (c) => c.ec2Capacity === true,
+      visibleWhen: (c) => c.launchType !== 'FARGATE',
     },
     {
       kind: 'number',
@@ -236,7 +234,7 @@ const ecsCluster: ComponentDefinition = {
       label: 'Minimum instances',
       min: 0,
       step: 1,
-      visibleWhen: (c) => c.ec2Capacity === true,
+      visibleWhen: (c) => c.launchType !== 'FARGATE',
     },
     {
       kind: 'number',
@@ -244,7 +242,7 @@ const ecsCluster: ComponentDefinition = {
       label: 'Desired instances',
       min: 0,
       step: 1,
-      visibleWhen: (c) => c.ec2Capacity === true,
+      visibleWhen: (c) => c.launchType !== 'FARGATE',
     },
     {
       kind: 'number',
@@ -252,7 +250,7 @@ const ecsCluster: ComponentDefinition = {
       label: 'Maximum instances',
       min: 1,
       step: 1,
-      visibleWhen: (c) => c.ec2Capacity === true,
+      visibleWhen: (c) => c.launchType !== 'FARGATE',
     },
   ],
   phase: 'next',
