@@ -15,7 +15,7 @@ import {
   ExplanationBlock,
   IconButton,
 } from '@/ui'
-import { applyDelete } from './actions'
+import { executeDelete, planDelete } from './actions'
 import { getCanvasBridge, useCanvasUi } from './store'
 
 const NOTICE_MS = 20_000
@@ -75,8 +75,10 @@ export function DeleteConfirm() {
   const pending = useCanvasUi((s) => s.pendingDelete)
   const setPending = useCanvasUi((s) => s.setPendingDelete)
   const design = useDesignStore((s) => s.design)
-  const nodes = pending ? design.nodes.filter((n) => pending.nodeIds.includes(n.id)) : []
-  const edges = pending ? design.edges.filter((e) => pending.edgeIds.includes(e.id)) : []
+  // What goes is worked out from the design as it is now, not from when the dialog opened.
+  const plan = pending ? planDelete(design, pending.nodeIds, pending.edgeIds) : null
+  const nodes = plan?.nodes ?? []
+  const edges = plan?.edges ?? []
   const nameOf = (id: string) => design.nodes.find((n) => n.id === id)?.name ?? id
   return (
     <ConfirmDialog
@@ -89,8 +91,8 @@ export function DeleteConfirm() {
       confirmLabel="Delete"
       tone="danger"
       onConfirm={() => {
-        if (pending) applyDelete(pending)
         setPending(null)
+        if (pending) executeDelete(pending.nodeIds, pending.edgeIds)
       }}
     >
       <div className="flex flex-col gap-3">

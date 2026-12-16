@@ -263,7 +263,12 @@ test.describe('canvas builder (PRD-001 Build)', () => {
     page,
   }) => {
     await buildScene(page)
-    await connect(page, 'alb', 'ec2')
+    // The load balancer needs both zones covered, so it goes first (deleting a subnet it relies on
+    // is refused, see the next test); then the instance connects to the database.
+    await node(page, 'alb').click()
+    await page.keyboard.press('Delete')
+    await expect(node(page, 'alb')).toHaveCount(0)
+    await connect(page, 'ec2', 'rds')
     await expect(page.getByTestId('flow-edge')).toHaveCount(1)
     const subnet = await box(node(page, 'subnet').first())
     await page.mouse.click(subnet.x + subnet.width - 24, subnet.y + 60)
@@ -272,8 +277,12 @@ test.describe('canvas builder (PRD-001 Build)', () => {
     await expect(dialog).toBeVisible()
     await expect(dialog.getByTestId('delete-nodes')).toContainText('EC2 instance')
     await expect(dialog.getByTestId('delete-nodes')).toContainText('RDS database')
-    await expect(dialog.getByTestId('delete-edges')).toContainText('Application Load Balancer')
+    await expect(dialog.getByTestId('delete-edges')).toContainText('RDS database')
     await expect(dialog.getByTestId('delete-edges')).toContainText('EC2 instance')
+    // Undo is frozen while the dialog is open: the edge stays and the dialog stays.
+    await page.keyboard.press('Control+z')
+    await expect(dialog).toBeVisible()
+    await expect(page.getByTestId('flow-edge')).toHaveCount(1)
     await dialog.getByRole('button', { name: 'Delete' }).click()
     await expect(node(page, 'subnet')).toHaveCount(1)
     await expect(node(page, 'ec2')).toHaveCount(0)
@@ -283,6 +292,16 @@ test.describe('canvas builder (PRD-001 Build)', () => {
     await expect(node(page, 'subnet')).toHaveCount(2)
     await expect(node(page, 'ec2')).toHaveCount(1)
     await expect(page.getByTestId('flow-edge')).toHaveCount(1)
+  })
+
+  test('REQ-001.7 a delete that would break a rule is refused with the rule', async ({ page }) => {
+    await buildScene(page)
+    await node(page, 'internet-gateway').click()
+    await page.keyboard.press('Delete')
+    const notice = page.getByTestId('canvas-notice')
+    await expect(notice).toContainText('Not deleted')
+    await expect(notice).toContainText(/internet gateway/i)
+    await expect(node(page, 'internet-gateway')).toHaveCount(1)
   })
 
   test('REQ-001.7 deleting a single resource needs no dialog', async ({ page }) => {

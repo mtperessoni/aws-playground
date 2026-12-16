@@ -260,25 +260,16 @@ function CanvasFlow() {
     let positions: Map<string, { x: number; y: number }> | null = null
     let sizes: Map<string, { width: number; height: number }> | null = null
     let nextSel: Set<string> | null = null
+    const arrow: { id: string; position: { x: number; y: number } }[] = []
     for (const ch of changeset.toArray()) {
       if (ch.type === 'position') {
         if (ch.dragging && ch.position) {
           positions ??= new Map(ui.livePositions)
           positions.set(ch.id, ch.position)
         } else if (!ch.dragging && ch.position && !dragging.current) {
-          // An arrow-key move: React Flow reports it without a drag.
-          const abs = layoutOf(useDesignStore.getState().design).get(ch.id)
-          const node = useDesignStore.getState().design.nodes.find((n) => n.id === ch.id)
-          if (abs && node) {
-            const origin = { x: abs.box.x - node.position.x, y: abs.box.y - node.position.y }
-            finishNodeDrag({
-              nodes: [{ id: ch.id, position: ch.position }],
-              pointer: {
-                x: origin.x + ch.position.x + abs.box.width / 2,
-                y: origin.y + ch.position.y + abs.box.height / 2,
-              },
-            })
-          }
+          // An arrow-key move: React Flow reports it without a drag. Gathered, so that moving a
+          // whole selection with one key press is one undo step.
+          arrow.push({ id: ch.id, position: ch.position })
         }
       } else if (ch.type === 'dimensions' && ch.dimensions) {
         if (ch.resizing) {
@@ -294,6 +285,23 @@ function CanvasFlow() {
         nextSel ??= new Set(useSelectionStore.getState().nodeIds)
         if (ch.selected) nextSel.add(ch.id)
         else nextSel.delete(ch.id)
+      }
+    }
+    if (arrow.length > 0) {
+      const d = useDesignStore.getState().design
+      const layout = layoutOf(d)
+      const first = arrow[0] as (typeof arrow)[number]
+      const abs = layout.get(first.id)
+      const node = d.nodes.find((n) => n.id === first.id)
+      if (abs && node) {
+        const origin = { x: abs.box.x - node.position.x, y: abs.box.y - node.position.y }
+        finishNodeDrag({
+          nodes: arrow,
+          pointer: {
+            x: origin.x + first.position.x + abs.box.width / 2,
+            y: origin.y + first.position.y + abs.box.height / 2,
+          },
+        })
       }
     }
     if (positions) ui.setLivePositions(positions)

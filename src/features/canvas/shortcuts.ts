@@ -18,13 +18,44 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return false
 }
 
+/** A modal dialog (confirmation, command palette, template gallery...) is open. */
+export function isModalOpen(): boolean {
+  return (
+    useCanvasUi.getState().pendingDelete !== null ||
+    document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+  )
+}
+
+let lastPointerOnCanvas = false
+/** Where the last pointer press happened: the canvas, or somewhere else on the page. */
+export function setLastPointerOnCanvas(on: boolean): void {
+  lastPointerOnCanvas = on
+}
+
+function hasTextSelection(): boolean {
+  const sel = window.getSelection()
+  return Boolean(sel && !sel.isCollapsed && sel.toString().length > 0)
+}
+
 /**
- * Keyboard commands of the canvas. Undo and redo work anywhere outside a text field; the commands
- * that act on the selection (delete, copy, paste, duplicate, rename) only when focus is on the
- * canvas or nothing is focused, so a button in another panel never deletes a node.
+ * The commands that act on the selection belong to the canvas only while the learner is working on
+ * it: focus is inside the canvas, or nothing has focus and the last press was on the canvas.
+ * Reading a lesson (text selected, focus in a panel) must keep Ctrl+C, Ctrl+A and Backspace.
+ */
+function canvasHasTheKeyboard(canvas: HTMLElement | null): boolean {
+  const active = document.activeElement
+  if (active && active !== document.body) return Boolean(canvas?.contains(active))
+  return lastPointerOnCanvas
+}
+
+/**
+ * Keyboard commands of the canvas. Nothing runs while a modal dialog is open. Undo and redo work
+ * anywhere outside a text field; the commands that act on the selection (delete, copy, paste,
+ * duplicate, rename) only when the canvas has the keyboard, so a button in another panel never
+ * deletes a node.
  */
 export function handleCanvasKey(e: KeyboardEvent, canvas: HTMLElement | null): boolean {
-  if (e.defaultPrevented || isEditableTarget(e.target)) return false
+  if (e.defaultPrevented || isEditableTarget(e.target) || isModalOpen()) return false
   const mod = e.ctrlKey || e.metaKey
   const key = e.key.toLowerCase()
 
@@ -37,9 +68,9 @@ export function handleCanvasKey(e: KeyboardEvent, canvas: HTMLElement | null): b
     return true
   }
 
-  const active = document.activeElement
-  const onCanvas = !active || active === document.body || Boolean(canvas?.contains(active))
-  if (!onCanvas) return false
+  if (!canvasHasTheKeyboard(canvas)) return false
+  // Text the learner selected is theirs: copy and select-all stay with the browser.
+  if (mod && (key === 'c' || key === 'a') && hasTextSelection()) return false
 
   if (e.key === 'Delete' || e.key === 'Backspace') {
     requestDelete()
@@ -78,7 +109,13 @@ export function useCanvasShortcuts(root: RefObject<HTMLElement | null>): void {
     const onKey = (e: KeyboardEvent) => {
       if (handleCanvasKey(e, root.current)) e.preventDefault()
     }
+    const onPointer = (e: PointerEvent) =>
+      setLastPointerOnCanvas(e.target instanceof Node && Boolean(root.current?.contains(e.target)))
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onPointer, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onPointer, true)
+    }
   }, [root])
 }

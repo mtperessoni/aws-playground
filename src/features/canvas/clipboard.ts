@@ -1,6 +1,8 @@
 import { getComponent } from '@/core/catalog/registry'
 import { newId } from '@/core/design/ids'
 import type { Design, DesignEdge, DesignNode } from '@/core/design/schema'
+import { explain } from '@/core/i18n'
+import type { JsonValue } from '@/core/json'
 import { evaluateChange } from '@/core/rules/engine'
 import { applyConnection } from '@/core/rules/proposals'
 import type { Finding } from '@/core/rules/types'
@@ -61,6 +63,7 @@ export function copySelection(): boolean {
 
 export interface PasteResult {
   pasted: string[]
+  /** Pieces and connections that were not pasted, each with the rules that refused them. */
   skipped: { name: string; findings: Finding[] }[]
 }
 
@@ -69,6 +72,32 @@ function withNewConfig(work: Design, node: DesignNode): DesignNode {
   const fresh = suggestedConfig(work, node.type, node.parentId)
   return Object.keys(fresh).length ? { ...node, config: { ...node.config, ...fresh } } : node
 }
+
+/** Replace, deep inside a setting, every id that belongs to the copied set by its pasted copy. */
+export function remapIds<T extends JsonValue>(value: T, idMap: ReadonlyMap<string, string>): T {
+  const map = (v: JsonValue): JsonValue => {
+    if (typeof v === 'string') {
+      const hit = idMap.get(v)
+      if (hit) return hit
+      // Some settings keep a list of ids as one comma separated text.
+      if (v.includes(',')) {
+        const parts = v.split(',')
+        if (parts.some((p) => idMap.has(p.trim()))) {
+          return parts.map((p) => idMap.get(p.trim()) ?? p).join(',')
+        }
+      }
+      return v
+    }
+    if (Array.isArray(v)) return v.map(map)
+    if (v && typeof v === 'object') {
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, map(x)]))
+    }
+    return v
+  }
+  return map(value) as T
+}
+
+const sentence = (f: Finding | undefined): string => (f ? explain(f.what) : 'AWS would refuse it')
 
 /** Paste the snapshot (offset a little each time). Returns what was added and what was skipped. */
 export function pasteClipboard(): PasteResult {
@@ -89,6 +118,7 @@ export function pasteClipboard(): PasteResult {
   let work = base
   const added: DesignNode[] = []
   const addedEdges: DesignEdge[] = []
+  /** Original id to pasted id, for the pieces accepted so far. */
   const idMap = new Map<string, string>()
   const skipped: PasteResult['skipped'] = []
 
@@ -102,7 +132,7 @@ export function pasteClipboard(): PasteResult {
     const walk = (n: DesignNode, parent: string | null, isRoot: boolean) => {
       const id = newId('node')
       localIds.set(n.id, id)
-      const copy: DesignNode = {
+      piece.push({
         ...structuredClone(n),
         id,
         parentId: parent,
@@ -110,41 +140,51 @@ export function pasteClipboard(): PasteResult {
           ? { x: n.position.x + offset, y: n.position.y + offset }
           : { ...n.position },
         name: isRoot ? `${n.name} copy` : n.name,
-      }
-      piece.push(copy)
+      })
       for (const child of byParent.get(n.id) ?? []) walk(child, id, false)
     }
     walk(root, parentId, true)
 
-    // Validate the piece one node at a time, parents first, against what is already there.
+    // Settings that name other nodes (subnet lists, security groups, route targets) follow the
+    // copies; names of nodes outside the copied set stay and the rules decide if they still fit.
+    const refs = new Map([...idMap, ...localIds])
     let candidate = work
-    let blocked: Finding[] = []
-    for (const node of piece) {
-      const next = withNewConfig(candidate, node)
-      const after: Design = { ...candidate, nodes: [...candidate.nodes, next] }
-      const verdict = evaluateChange(candidate, after)
-      if (!verdict.allowed) {
-        blocked = verdict.blocking
-        break
-      }
-      candidate = after
-    }
-    if (blocked.length) {
-      skipped.push({ name: root.name, findings: blocked })
+    const nodes = piece.map((p) => {
+      const next = withNewConfig(candidate, { ...p, config: remapIds(p.config, refs) })
+      candidate = { ...candidate, nodes: [...candidate.nodes, next] }
+      return next
+    })
+    const verdict = evaluateChange(work, candidate)
+    if (!verdict.allowed) {
+      skipped.push({ name: root.name, findings: verdict.blocking })
       continue
     }
     work = candidate
     for (const [from, to] of localIds) idMap.set(from, to)
-    added.push(...piece.map((p) => work.nodes.find((n) => n.id === p.id) as DesignNode))
+    added.push(...nodes)
   }
 
   for (const e of snap.edges) {
     const source = idMap.get(e.source)
     const target = idMap.get(e.target)
     if (!source || !target) continue
-    const copy: DesignEdge = { ...structuredClone(e), id: newId('edge'), source, target }
+    const copy: DesignEdge = {
+      ...structuredClone(e),
+      id: newId('edge'),
+      source,
+      target,
+      config: remapIds(e.config, idMap),
+    }
     const { design: after } = applyConnection(work, copy)
-    if (!evaluateChange(work, after).allowed) continue
+    const verdict = evaluateChange(work, after)
+    if (!verdict.allowed) {
+      const name = (id: string) => work.nodes.find((n) => n.id === id)?.name ?? id
+      skipped.push({
+        name: `connection ${name(source)} to ${name(target)}`,
+        findings: verdict.blocking,
+      })
+      continue
+    }
     work = after
     addedEdges.push(copy)
   }
@@ -164,14 +204,14 @@ export function pasteClipboard(): PasteResult {
   return { pasted: added.map((n) => n.id), skipped }
 }
 
+/** Say exactly what was left out and which rule said no. */
 function reportSkipped(skipped: PasteResult['skipped']): void {
   if (skipped.length === 0) return
-  const first = skipped[0]
-  const names = skipped.map((s) => s.name).join(', ')
+  const message = skipped.map((s) => `Skipped ${s.name}: ${sentence(s.findings[0])}`).join(' ')
   useCanvasUi.getState().notify({
     severity: 'warn',
-    message: `Skipped ${names}: AWS would refuse it here.`,
-    findings: first?.findings ?? [],
+    message,
+    findings: skipped[0]?.findings ?? [],
   })
 }
 

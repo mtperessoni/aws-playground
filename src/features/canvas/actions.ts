@@ -2,7 +2,7 @@ import { getComponent } from '@/core/catalog/registry'
 import { absolutePosition } from '@/core/design/design'
 import { newId } from '@/core/design/ids'
 import type { Design, DesignEdge, DesignNode, Point, Size } from '@/core/design/schema'
-import type { ChangeVerdict } from '@/core/rules/engine'
+import { type ChangeVerdict, evaluateChange } from '@/core/rules/engine'
 import {
   applyPlacement,
   type PlacementProposal,
@@ -287,29 +287,89 @@ export function planDelete(d: Design, nodeIds: string[], edgeIds: string[]): Del
   }
 }
 
-export function applyDelete(plan: Pick<DeletePlan, 'nodeIds' | 'edgeIds'>): void {
-  const nodes = new Set(plan.nodeIds)
-  const edges = new Set(plan.edgeIds)
-  if (nodes.size === 0 && edges.size === 0) return
+/**
+ * The design without these nodes (and everything inside them) and these edges (and every edge that
+ * touches a removed node). Computed from the design it is given, so it never leaves a node whose
+ * parent was removed.
+ */
+export function removeFrom(
+  d: Design,
+  nodeIds: Iterable<string>,
+  edgeIds: Iterable<string>,
+): Design {
+  const gone = subtreeIds(
+    d,
+    [...nodeIds].filter((id) => d.nodes.some((n) => n.id === id)),
+  )
+  const edgeSet = new Set(edgeIds)
+  return {
+    ...d,
+    nodes: d.nodes.filter((n) => !gone.has(n.id)),
+    edges: d.edges.filter((e) => !edgeSet.has(e.id) && !gone.has(e.source) && !gone.has(e.target)),
+  }
+}
+
+export type DeleteOutcome = 'deleted' | 'refused' | 'missing'
+
+function describePlan(plan: DeletePlan): string {
+  const names = plan.nodes.slice(0, 3).map((n) => n.name)
+  const more = plan.nodes.length - names.length
+  if (names.length === 0) return `${plan.edges.length} connection(s)`
+  return [...names, more > 0 ? `and ${more} more` : ''].filter(Boolean).join(', ')
+}
+
+/**
+ * Ask the rules whether this deletion is allowed, and tell the learner when it is not. Judged on
+ * the design as it is now (never on a plan made earlier), so what a confirmation dialog stored
+ * minutes ago cannot be applied to a design that has changed since.
+ */
+function checkDelete(
+  nodeIds: string[],
+  edgeIds: string[],
+): { outcome: 'ok'; after: Design; plan: DeletePlan } | { outcome: DeleteOutcome } {
+  const d = design()
+  const plan = planDelete(d, nodeIds, edgeIds)
+  if (plan.nodeIds.length === 0 && plan.edgeIds.length === 0) {
+    say('Nothing was deleted: those components no longer exist.', 'warn')
+    return { outcome: 'missing' }
+  }
+  const after = removeFrom(d, nodeIds, edgeIds)
+  const verdict = evaluateChange(d, after)
+  if (!verdict.allowed) {
+    useCanvasUi.getState().notify({
+      severity: 'block',
+      message: `Not deleted: removing ${describePlan(plan)} would break an AWS rule.`,
+      findings: verdict.blocking,
+    })
+    return { outcome: 'refused' }
+  }
+  return { outcome: 'ok', after, plan }
+}
+
+/** Delete these nodes and edges (what they hold and what touches them goes too), if the rules allow it. */
+export function executeDelete(nodeIds: string[], edgeIds: string[]): DeleteOutcome {
+  const checked = checkDelete(nodeIds, edgeIds)
+  if (checked.outcome !== 'ok') return checked.outcome
   useDesignStore.getState().commit((draft) => {
-    draft.nodes = draft.nodes.filter((n) => !nodes.has(n.id))
-    draft.edges = draft.edges.filter(
-      (e) => !edges.has(e.id) && !nodes.has(e.source) && !nodes.has(e.target),
-    )
+    const next = removeFrom(draft as Design, nodeIds, edgeIds)
+    draft.nodes = next.nodes
+    draft.edges = next.edges
   })
   useSelectionStore.getState().clear()
+  return 'deleted'
 }
 
 /** Delete the selection: at once, or after a confirmation when a container with contents is in it. */
 export function requestDelete(): void {
   const sel = useSelectionStore.getState()
-  const plan = planDelete(design(), sel.nodeIds, sel.edgeIds)
-  if (plan.nodeIds.length === 0 && plan.edgeIds.length === 0) return
-  if (plan.needsConfirm) {
-    useCanvasUi.getState().setPendingDelete({ nodeIds: plan.nodeIds, edgeIds: plan.edgeIds })
+  const checked = checkDelete(sel.nodeIds, sel.edgeIds)
+  if (checked.outcome !== 'ok') return
+  if (checked.plan.needsConfirm) {
+    // Only what was asked for is kept; what it removes is worked out again when the learner confirms.
+    useCanvasUi.getState().setPendingDelete({ nodeIds: sel.nodeIds, edgeIds: sel.edgeIds })
     return
   }
-  applyDelete(plan)
+  executeDelete(sel.nodeIds, sel.edgeIds)
 }
 
 export function isContainerNode(node: DesignNode | undefined): boolean {

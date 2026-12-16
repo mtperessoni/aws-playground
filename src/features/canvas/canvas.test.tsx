@@ -4,26 +4,27 @@ import '@/core/bootstrap'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { searchComponents } from '@/core/catalog/registry'
 import { designBuilder } from '@/core/design/builder'
-import { createDesign } from '@/core/design/design'
+import { checkIntegrity, createDesign } from '@/core/design/design'
 import type { Design, DesignNode } from '@/core/design/schema'
 import { explain } from '@/core/i18n'
 import { useSelectionStore } from '@/core/shell/selectionStore'
 import { useShellStore } from '@/core/shell/shellStore'
 import { HISTORY_LIMIT, redo, undo, useDesignStore } from '@/core/store/designStore'
 import {
-  applyDelete,
   connectNodes,
+  executeDelete,
   finishNodeDrag,
   placeComponent,
   planDelete,
+  removeFrom,
   resizeContainer,
 } from './actions'
-import { copySelection, pasteClipboard } from './clipboard'
+import { copySelection, pasteClipboard, remapIds } from './clipboard'
 import { minSizeOf } from './geometry'
 import { buildFlowNodes, type FlowInputs, type NodeCache } from './mapping'
 import { Palette } from './Palette'
 import { addFromPalette } from './paletteDrag'
-import { handleCanvasKey } from './shortcuts'
+import { handleCanvasKey, setLastPointerOnCanvas } from './shortcuts'
 import { useCanvasUi } from './store'
 import { placementAnswers } from './verdicts'
 
@@ -254,6 +255,8 @@ describe('REQ-001.6 move and resize', () => {
 describe('REQ-001.7 delete', () => {
   it('lists a container and what it holds, removes the dangling edges, in one undo step', () => {
     load(scene().design)
+    // A second subnet keeps the zone covered, so the load balancer still spans two zones afterwards.
+    placeComponent('subnet', { parentId: 'az-a' })
     placeComponent('internet-gateway', { parentId: 'vpc' })
     placeComponent('alb', { parentId: 'vpc' })
     placeComponent('ec2', { parentId: 'sub-a' })
@@ -265,7 +268,7 @@ describe('REQ-001.7 delete', () => {
     expect(plan.needsConfirm).toBe(true)
     expect(plan.nodes.map((n) => n.id).sort()).toEqual(['sub-a', ec2.id].sort())
     expect(plan.edges).toHaveLength(1)
-    applyDelete(plan)
+    expect(executeDelete(['sub-a'], [])).toBe('deleted')
     const after = useDesignStore.getState().design
     expect(after.nodes.some((n) => n.id === ec2.id)).toBe(false)
     expect(after.edges).toHaveLength(0)
@@ -282,7 +285,109 @@ describe('REQ-001.7 delete', () => {
   })
 })
 
+describe('REQ-001.7 delete is judged by the rules', () => {
+  function withAlb() {
+    load(scene().design)
+    placeComponent('internet-gateway', { parentId: 'vpc' })
+    placeComponent('alb', { parentId: 'vpc' })
+    return useDesignStore.getState().design
+  }
+
+  it('refuses to delete the only subnet of a zone behind a load balancer, and says what breaks', () => {
+    const before = withAlb()
+    expect(executeDelete(['sub-a'], [])).toBe('refused')
+    expect(useDesignStore.getState().design).toBe(before)
+    const notice = useCanvasUi.getState().notice
+    expect(notice?.severity).toBe('block')
+    expect(notice?.findings[0]?.ruleId).toBe('svc.alb.two-azs')
+    expect(notice?.message).toMatch(/Not deleted/)
+  })
+
+  it('refuses to delete the internet gateway of an internet-facing load balancer', () => {
+    const before = withAlb()
+    const igw = before.nodes.find((n) => n.type === 'internet-gateway') as DesignNode
+    expect(executeDelete([igw.id], [])).toBe('refused')
+    expect(useDesignStore.getState().design).toBe(before)
+    expect(useCanvasUi.getState().notice?.findings[0]?.ruleId).toBe('svc.alb.internet-gateway')
+  })
+
+  it('deleting the whole VPC with its dependents is fine: their findings go with them', () => {
+    withAlb()
+    expect(executeDelete(['vpc'], [])).toBe('deleted')
+    expect(checkIntegrity(useDesignStore.getState().design)).toEqual([])
+  })
+
+  it('removes what is inside a container from the design as it is NOW, never leaving an orphan', () => {
+    load(scene().design)
+    placeComponent('ec2', { parentId: 'sub-a' })
+    const ec2 = useDesignStore.getState().design.nodes.find((n) => n.type === 'ec2') as DesignNode
+    // The learner asked to delete 'sub-a'; meanwhile the instance moved out (as an undo would do).
+    useDesignStore.getState().commit((d) => {
+      const n = d.nodes.find((x) => x.id === ec2.id)
+      if (n) n.parentId = 'sub-b'
+    })
+    expect(executeDelete(['sub-a'], [])).toBe('deleted')
+    const after = useDesignStore.getState().design
+    expect(after.nodes.some((n) => n.id === ec2.id)).toBe(true)
+    expect(checkIntegrity(after)).toEqual([])
+    // A node that moved INTO a container after the plan was made is removed with it.
+    const next = removeFrom(after, ['sub-b'], [])
+    expect(next.nodes.some((n) => n.id === ec2.id)).toBe(false)
+    expect(checkIntegrity(next)).toEqual([])
+  })
+
+  it('bails with a message when the target no longer exists', () => {
+    load(scene().design)
+    useCanvasUi.setState({ notice: null })
+    const before = useDesignStore.getState().design
+    expect(executeDelete(['gone'], [])).toBe('missing')
+    expect(useDesignStore.getState().design).toBe(before)
+    expect(useCanvasUi.getState().notice?.message).toMatch(/no longer exist/)
+  })
+})
+
 describe('REQ-001.8 undo and redo', () => {
+  it('no canvas shortcut runs while a modal dialog is open', () => {
+    load(scene().design)
+    placeComponent('ec2', { parentId: 'sub-a' })
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'alertdialog')
+    document.body.append(dialog)
+    const before = useDesignStore.getState().design
+    const press = (init: KeyboardEventInit) =>
+      handleCanvasKey(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+        null,
+      )
+    expect(press({ key: 'z', ctrlKey: true })).toBe(false)
+    expect(press({ key: 'Z', ctrlKey: true, shiftKey: true })).toBe(false)
+    expect(press({ key: 'y', ctrlKey: true })).toBe(false)
+    expect(press({ key: 'Delete' })).toBe(false)
+    expect(useDesignStore.getState().design).toBe(before)
+    dialog.remove()
+    expect(press({ key: 'z', ctrlKey: true })).toBe(true)
+  })
+
+  it('a multi-node move is one undo step', () => {
+    load(scene().design)
+    placeComponent('ec2', { parentId: 'sub-a' })
+    placeComponent('ec2', { parentId: 'sub-a' })
+    const [a, b] = useDesignStore.getState().design.nodes.filter((n) => n.type === 'ec2') as [
+      DesignNode,
+      DesignNode,
+    ]
+    const steps = () => useDesignStore.temporal.getState().pastStates.length
+    const n0 = steps()
+    finishNodeDrag({
+      nodes: [
+        { id: a.id, position: { x: a.position.x + 8, y: a.position.y + 8 } },
+        { id: b.id, position: { x: b.position.x + 8, y: b.position.y + 8 } },
+      ],
+      pointer: { x: 0, y: 0 },
+    })
+    expect(steps()).toBe(n0 + 1)
+  })
+
   it('Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y, ignored while typing', () => {
     load(createDesign())
     useDesignStore.getState().commit((dr) => void dr.nodes.push(node('a')))
@@ -318,11 +423,118 @@ describe('REQ-001.8 undo and redo', () => {
   })
 })
 
+function d0(type: string): string {
+  return (useDesignStore.getState().design.nodes.find((n) => n.type === type) as DesignNode).id
+}
+
 function node(id: string): DesignNode {
   return { id, type: 'ec2', parentId: null, position: { x: 0, y: 0 }, name: id, config: {} }
 }
 
+describe('canvas shortcuts leave the page alone', () => {
+  const press = (init: KeyboardEventInit, canvas: HTMLElement | null) =>
+    handleCanvasKey(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+      canvas,
+    )
+
+  it('Ctrl+C, Ctrl+A and Backspace do nothing while the learner reads text outside the canvas', () => {
+    load(scene().design)
+    useSelectionStore.getState().select({ nodeIds: ['sub-a'] })
+    const canvas = document.createElement('div')
+    const lesson = document.createElement('p')
+    lesson.textContent = 'A lesson about subnets'
+    const button = document.createElement('button')
+    document.body.append(canvas, lesson, button)
+    button.focus()
+    expect(press({ key: 'c', ctrlKey: true }, canvas)).toBe(false)
+    expect(press({ key: 'a', ctrlKey: true }, canvas)).toBe(false)
+    expect(press({ key: 'Backspace' }, canvas)).toBe(false)
+    expect(useSelectionStore.getState().nodeIds).toEqual(['sub-a'])
+    // Focus on nothing, last press outside the canvas: still not the canvas.
+    button.blur()
+    setLastPointerOnCanvas(false)
+    expect(press({ key: 'Backspace' }, canvas)).toBe(false)
+    // Text selected while the last press was on the canvas: the selection is the learner's.
+    setLastPointerOnCanvas(true)
+    const range = document.createRange()
+    range.selectNodeContents(lesson)
+    window.getSelection()?.removeAllRanges()
+    window.getSelection()?.addRange(range)
+    expect(press({ key: 'c', ctrlKey: true }, canvas)).toBe(false)
+    expect(press({ key: 'a', ctrlKey: true }, canvas)).toBe(false)
+    window.getSelection()?.removeAllRanges()
+    // Back on the canvas, they work.
+    expect(press({ key: 'c', ctrlKey: true }, canvas)).toBe(true)
+    canvas.remove()
+    lesson.remove()
+    button.remove()
+    setLastPointerOnCanvas(false)
+  })
+
+  it('focus inside the canvas element gives it the keyboard', () => {
+    load(scene().design)
+    placeComponent('ec2', { parentId: 'sub-a' })
+    const ec2 = useDesignStore.getState().design.nodes.find((n) => n.type === 'ec2') as DesignNode
+    useSelectionStore.getState().select({ nodeIds: [ec2.id] })
+    const canvas = document.createElement('div')
+    const inner = document.createElement('div')
+    inner.tabIndex = 0
+    canvas.append(inner)
+    document.body.append(canvas)
+    inner.focus()
+    expect(press({ key: 'Delete' }, canvas)).toBe(true)
+    expect(useDesignStore.getState().design.nodes.some((n) => n.id === ec2.id)).toBe(false)
+    canvas.remove()
+  })
+})
+
 describe('copy, paste and duplicate', () => {
+  it('remaps ids inside settings (deep, arrays and comma lists) and leaves foreign ids alone', () => {
+    const map = new Map([
+      ['a', 'A'],
+      ['b', 'B'],
+    ])
+    expect(
+      remapIds({ ids: ['a', 'x'], nested: { t: 'b' }, list: 'a, b ,z', other: 'x', n: 1 }, map),
+    ).toEqual({ ids: ['A', 'x'], nested: { t: 'B' }, list: 'A,B,z', other: 'x', n: 1 })
+  })
+
+  it('REQ-001.3 duplicating a VPC with a load balancer points the copy at the copied subnets', () => {
+    load(scene().design)
+    placeComponent('internet-gateway', { parentId: 'vpc' })
+    placeComponent('alb', { parentId: 'vpc' })
+    useDesignStore.getState().commit((d) => {
+      const alb = d.nodes.find((n) => n.type === 'alb')
+      if (alb) alb.config = { ...alb.config, subnetIds: ['sub-a', 'sub-b'] }
+    })
+    useSelectionStore.getState().select({ nodeIds: ['vpc'] })
+    copySelection()
+    useCanvasUi.setState({ notice: null })
+    const result = pasteClipboard()
+    expect(useCanvasUi.getState().notice?.message ?? '').not.toMatch(/Skipped/)
+    expect(result.skipped).toEqual([])
+    const design = useDesignStore.getState().design
+    const copies = new Set(result.pasted)
+    const albCopy = design.nodes.find((n) => n.type === 'alb' && copies.has(n.id)) as DesignNode
+    const subnetCopies = design.nodes
+      .filter((n) => n.type === 'subnet' && copies.has(n.id))
+      .map((n) => n.id)
+    expect([...(albCopy.config.subnetIds as string[])].sort()).toEqual(subnetCopies.sort())
+    expect(checkIntegrity(design)).toEqual([])
+  })
+
+  it('names the rule that refused a piece, not a generic sentence', () => {
+    load(scene().design)
+    placeComponent('internet-gateway', { parentId: 'vpc' })
+    useSelectionStore.getState().select({ nodeIds: [d0('internet-gateway')] })
+    copySelection()
+    pasteClipboard()
+    const msg = useCanvasUi.getState().notice?.message ?? ''
+    expect(msg).toMatch(/Skipped Internet gateway: /)
+    expect(msg).not.toMatch(/AWS would refuse it here/)
+  })
+
   it('re-ids, keeps the structure and skips a second internet gateway with a message', () => {
     load(scene().design)
     placeComponent('internet-gateway', { parentId: 'vpc' })
