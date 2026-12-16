@@ -1,4 +1,4 @@
-import type { SourceMapEntry, TfFile } from '@/core/terraform'
+import type { TfFile } from '@/core/terraform'
 import { splitLines } from './hclTokens'
 
 export interface VariableInfo {
@@ -40,28 +40,29 @@ function attribute(body: string[], name: string): string {
 }
 
 /**
- * The variables of an export, read back from the generated `variables.tf` with the source map
- * (REQ-010.5 shows region, CIDRs and instance types with their defaults). Reading the text the
- * learner will download keeps the dialog honest: what it lists is what the zip holds.
+ * The variables of an export (REQ-010.5: region, CIDRs and instance types with their defaults),
+ * read back from the generated `variables.tf`. Reading the text the learner will download keeps
+ * the dialog honest: what it lists is what the zip holds, including variables the source map has
+ * no entry for (`var.region` of a design without a Region node).
  */
-export function readVariables(
-  files: readonly TfFile[],
-  sourceMap: readonly SourceMapEntry[],
-): VariableInfo[] {
-  const seen = new Set<string>()
+export function readVariables(files: readonly TfFile[]): VariableInfo[] {
+  const file = files.find((f) => f.path === 'variables.tf')
+  if (!file) return []
+  const lines = splitLines(file.content)
   const out: VariableInfo[] = []
-  for (const entry of sourceMap) {
-    if (entry.blockType !== 'variable' || seen.has(entry.address)) continue
-    seen.add(entry.address)
-    const file = files.find((f) => f.path === entry.file)
-    if (!file) continue
-    const body = splitLines(file.content).slice(entry.startLine, entry.endLine - 1)
+  for (let i = 0; i < lines.length; i++) {
+    const header = /^variable\s+"([^"]+)"\s*\{/.exec(lines[i] as string)
+    if (!header) continue
+    let end = i + 1
+    while (end < lines.length && !/^\}/.test(lines[end] as string)) end++
+    const body = lines.slice(i + 1, end)
     out.push({
-      name: entry.address.replace(/^var\./, ''),
+      name: header[1] as string,
       type: attribute(body, 'type'),
       defaultValue: unquote(attribute(body, 'default')),
       description: unquote(attribute(body, 'description')),
     })
+    i = end
   }
   return out
 }

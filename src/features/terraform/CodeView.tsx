@@ -3,7 +3,6 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   memo,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -117,11 +116,6 @@ const CodeLine = memo(function CodeLine({
   )
 })
 
-interface FileView {
-  file: TfFile
-  lines: Token[][]
-}
-
 /** Block starts of each file, with the screen-reader label that names what clicking them selects. */
 function blockStarts(
   sourceMap: readonly SourceMapEntry[],
@@ -176,9 +170,7 @@ function selectionStatus(
   design: Design,
   selected: readonly string[],
   highlighted: readonly SourceMapEntry[],
-  stale: boolean,
 ): string {
-  if (stale) return t('code.updating', 'Updating the code after your change…')
   if (selected.length === 0) {
     return t(
       'code.hint',
@@ -186,7 +178,12 @@ function selectionStatus(
     )
   }
   const names = selected.map((id) => nodeLabel(design, id))
-  const subject = names.length <= 2 ? names.join(' and ') : `${names.length} components`
+  const subject =
+    names.length === 1
+      ? (names[0] as string)
+      : names.length === 2
+        ? t('code.two', '{{a}} and {{b}}', { a: names[0] as string, b: names[1] as string })
+        : t('code.many', '{{count}} components', { count: names.length })
   if (highlighted.length === 0) {
     return t(
       'code.noBlocks',
@@ -217,14 +214,17 @@ function CodeBrowser({
   const skipScrollFor = useRef<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
 
-  const views = useMemo<FileView[]>(
-    () =>
-      result.files.map((file) => ({
-        file,
-        lines: isHclFile(file.path) ? tokenizeHcl(file.content) : plainLines(file.content),
-      })),
-    [result.files],
-  )
+  // Only the file on screen is tokenized, once per export.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new export starts a new cache
+  const tokenCache = useMemo(() => new Map<string, Token[][]>(), [result.files])
+  const linesOf = (file: TfFile): Token[][] => {
+    let lines = tokenCache.get(file.path)
+    if (!lines) {
+      lines = isHclFile(file.path) ? tokenizeHcl(file.content) : plainLines(file.content)
+      tokenCache.set(file.path, lines)
+    }
+    return lines
+  }
   const starts = useMemo(() => blockStarts(result.sourceMap, design), [result.sourceMap, design])
   const highlighted = useMemo(
     () => selected.flatMap((id) => blocksForNode(result.sourceMap, id)),
@@ -232,8 +232,8 @@ function CodeBrowser({
   )
   const highlightedByFile = useMemo(() => highlightedLines(highlighted), [highlighted])
 
-  const active = views.find((v) => v.file.path === fileName) ?? views[0]
-  const activeName = active?.file.path ?? fileName
+  const active = result.files.find((f) => f.path === fileName) ?? result.files[0]
+  const activeName = active?.path ?? fileName
 
   // A selection whose blocks are all in another file brings that file forward.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new selection switches file; a manual tab choice must stick
@@ -254,10 +254,12 @@ function CodeBrowser({
     if (scroller && selectionKey !== '') scrollToHighlight(scroller)
   }, [selectionKey, activeName])
 
-  const activate = useCallback((entries: readonly SourceMapEntry[]) => {
-    const ids = selectOriginOf(entries)
-    skipScrollFor.current = ids.join(',')
-  }, [])
+  const activate = (entries: readonly SourceMapEntry[]) => {
+    const key = selectOriginOf(entries).join(',')
+    // Only a selection that changes is skipped; clicking the node that is already selected must not
+    // leave a flag behind that swallows the next real scroll.
+    if (key !== selectionKey) skipScrollFor.current = key
+  }
 
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
     const row = (e.target as HTMLElement).closest<HTMLElement>('[data-line]')
@@ -292,9 +294,9 @@ function CodeBrowser({
   const copy = async () => {
     if (!active) return
     try {
-      await navigator.clipboard.writeText(active.file.content)
+      await navigator.clipboard.writeText(active.content)
       setCopied(true)
-      toast.success(t('code.copied', 'Copied {{file}}', { file: active.file.path }))
+      toast.success(t('code.copied', 'Copied {{file}}', { file: active.path }))
       setTimeout(() => setCopied(false), 1500)
     } catch {
       toast.error(t('code.copyFailed', 'The browser blocked copying. Select the text and copy it.'))
@@ -322,7 +324,7 @@ function CodeBrowser({
             aria-label={t('code.files', 'Terraform files')}
             className="max-w-full min-w-0 flex-1 overflow-x-auto"
           >
-            {views.map(({ file }) => {
+            {result.files.map((file) => {
               const n = highlightedByFile.get(file.path)
                 ? highlighted.filter((h) => h.file === file.path).length
                 : 0
@@ -333,7 +335,9 @@ function CodeBrowser({
                     <Badge tone="brand" data-testid="file-highlight-count">
                       {n}
                       <span className="sr-only">
-                        {t('code.highlightedBlocks', ' highlighted blocks')}
+                        {t('code.highlightedBlocks', ', {{count}} highlighted blocks', {
+                          count: n,
+                        })}
                       </span>
                     </Badge>
                   ) : null}
@@ -353,9 +357,14 @@ function CodeBrowser({
           aria-live="polite"
           data-testid="code-status"
         >
-          {selectionStatus(design, selected, highlighted, stale)}
+          {selectionStatus(design, selected, highlighted)}
         </p>
-        {views.map(({ file, lines }) => (
+        {stale ? (
+          <p className="shrink-0 border-b border-border px-3 py-1 text-xs text-fg-muted">
+            {t('code.updating', 'Updating the code after your change…')}
+          </p>
+        ) : null}
+        {result.files.map((file) => (
           <TabsContent
             key={file.path}
             value={file.path}
@@ -375,7 +384,7 @@ function CodeBrowser({
                 onKeyDown={onKeyDown}
                 className="focus-ring min-h-0 flex-1 overflow-auto bg-surface-sunken py-2 font-mono text-xs leading-5"
               >
-                {lines.map((tokens, i) => (
+                {linesOf(file).map((tokens, i) => (
                   <CodeLine
                     // biome-ignore lint/suspicious/noArrayIndexKey: a line is identified by its number
                     key={i}

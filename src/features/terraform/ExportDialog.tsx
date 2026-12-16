@@ -89,7 +89,7 @@ function FileTable({ result }: { result: ExportResult }) {
 }
 
 function VariableTable({ result }: { result: ExportResult }) {
-  const variables = readVariables(result.files, result.sourceMap)
+  const variables = readVariables(result.files)
   return (
     <Table
       aria-label={t('dialog.variables.label', 'Variables in variables.tf')}
@@ -210,7 +210,7 @@ function ExportSummary({
       </Section>
       <Section
         title={t('dialog.variables.title', 'Variables')}
-        count={readVariables(result.files, result.sourceMap).length}
+        count={readVariables(result.files).length}
       >
         <p className="text-xs text-fg-muted">
           {t(

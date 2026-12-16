@@ -8,7 +8,7 @@ import { registerContributions } from '@/core/shell/registry'
 import { useSelectionStore } from '@/core/shell/selectionStore'
 import { useShellStore } from '@/core/shell/shellStore'
 import { useDesignStore } from '@/core/store/designStore'
-import { AWS_PROVIDER_VERSION, blocksForNode, exportDesign } from '@/core/terraform'
+import { AWS_PROVIDER_VERSION, blocksForNode, exportDesign, nodesAtLine } from '@/core/terraform'
 import { getExportEntries } from '@/features/projects/exports'
 import { TooltipProvider } from '@/ui'
 import { TERRAFORM_DIALOG, TERRAFORM_PANEL } from '../actions'
@@ -21,6 +21,12 @@ vi.mock('@/core/files/io', async (original) => ({
   ...(await original<typeof import('@/core/files/io')>()),
   downloadBlob: vi.fn(),
 }))
+
+// The real exporter, observed: the closed dialog and the hidden panel must not run it.
+vi.mock('@/core/terraform/export', async (original) => {
+  const real = await original<typeof import('@/core/terraform/export')>()
+  return { ...real, exportDesign: vi.fn(real.exportDesign) }
+})
 
 const mount = (ui: React.ReactElement) => render(<TooltipProvider>{ui}</TooltipProvider>)
 const openDialog = () => act(() => useShellStore.getState().openDialog(TERRAFORM_DIALOG))
@@ -143,9 +149,15 @@ describe('REQ-010.1 the dialog exports a zip of Terraform', () => {
 
   it('REQ-010.1 does not call the exporter or download while the dialog is closed', async () => {
     load(haWebDesign())
+    vi.mocked(exportDesign).mockClear()
     mount(<ExportDialog />)
+    await new Promise((r) => setTimeout(r, 100))
     expect(screen.queryByRole('dialog')).toBeNull()
+    expect(exportDesign).not.toHaveBeenCalled()
     expect(downloadBlob).not.toHaveBeenCalled()
+    openDialog()
+    await within(await dialog()).findByTestId('terraform-files')
+    expect(exportDesign).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -231,7 +243,7 @@ describe('REQ-010.7 the code view highlights what a node produced', () => {
       expect(el).not.toBeNull()
       return el
     })
-    await userEvent.setup().click(within(lb).getByRole('code', { hidden: true }) ?? lb)
+    await userEvent.setup().click(lb.querySelector('code') as HTMLElement)
     expect(useSelectionStore.getState().nodeIds).toEqual(['alb'])
     expect(useSelectionStore.getState().focusNodeId).toBe('alb')
     await waitFor(() =>
@@ -254,7 +266,11 @@ describe('REQ-010.7 the code view highlights what a node produced', () => {
     expect(second).not.toBe(first)
     expect(second).toHaveAttribute('data-block-button')
     await user.keyboard('{Enter}')
-    expect(useSelectionStore.getState().nodeIds).toHaveLength(1)
+    const line = Number(second.dataset.line)
+    const sourceMap = exportDesign(useDesignStore.getState().design).sourceMap
+    const origins = [...new Set(nodesAtLine(sourceMap, 'main.tf', line).map((e) => e.nodeId))]
+    expect(origins.length).toBeGreaterThan(0)
+    expect(useSelectionStore.getState().nodeIds).toEqual(origins)
     // One tab stop for the whole file.
     const stops = document.querySelectorAll('[data-block-button]:not([tabindex="-1"])')
     expect(stops).toHaveLength(1)
@@ -317,8 +333,10 @@ describe('REQ-010.7 the code view highlights what a node produced', () => {
   it('REQ-010.7 computes nothing while the panel is not the open one', async () => {
     load(haWebDesign())
     mount(<CodeView active={false} />)
+    vi.mocked(exportDesign).mockClear()
     await new Promise((r) => setTimeout(r, 450))
     expect(screen.queryAllByTestId('code-line')).toHaveLength(0)
+    expect(exportDesign).not.toHaveBeenCalled()
   })
 
   it('REQ-010.7 asks the learner to add something when the canvas is empty', async () => {

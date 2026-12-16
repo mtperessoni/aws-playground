@@ -15,7 +15,8 @@ Feature `src/features/terraform/`. It calls the exporter in `src/core/terraform`
 | `ExportRefusal.tsx` | The refusal: violations as `ViolationItem` rows (explanation, lesson, AWS doc) and export errors. Shared by the dialog and the code view. |
 | `CodeView.tsx` | The code view panel: file tabs, numbered lines, highlight, scroll, click-to-select, copy. |
 | `hclTokens.ts` | A small HCL tokenizer (no dependency). Joining a line's tokens always gives the line back. |
-| `variables.ts` | Reads the variables (name, type, default, description) back from the generated `variables.tf` with the source map, plus byte formatting. |
+| `variables.ts` | Reads the variables (name, type, default, description) back from the generated `variables.tf` itself (the source map has no entry for `var.region` of a design without a Region node), plus byte formatting. |
+| `strings.ts` | `t(key, fallback)` over i18n (`terraform.*` keys, English fallback beside the key, as in the inspector) and `say` for rule explanations. |
 | `useTerraformExport.ts` | The debounced, idle-time export of the open design. |
 | `actions.ts` | Dialog and panel ids, `focusFinding`, `selectOriginOf`. |
 
@@ -44,7 +45,7 @@ Feature `src/features/terraform/`. It calls the exporter in `src/core/terraform`
 
 ## 4. Performance
 
-`exportDesign` takes about 30 ms for the HA web template (437 lines in `main.tf`, 67 source-map entries; measured in Vitest on the dev machine, happy-dom). Tokenizing and rendering use memoised lines (`React.memo` keyed on line number, tokens, highlight and tab stop), so a selection change re-renders only the lines whose highlight changed. The Playwright check observes `longtask` entries while the code view of the HA template opens: the longest task was below the 50 ms reporting threshold (reported as 0 ms). Lines are not virtualised; a file of several thousand lines would be the point to add that.
+`exportDesign` takes about 30 ms for the HA web template (437 lines in `main.tf`, 67 source-map entries; measured in Vitest on the dev machine, happy-dom). Only the file on screen is tokenized (cached per export), and rendering uses memoised lines (`React.memo` keyed on line number, tokens, highlight and tab stop), so a selection change re-renders only the lines whose highlight changed. The export runs in an idle slot (forced after 500 ms) so it never competes with a drag. The Playwright check observes `longtask` entries while the code view of the HA template opens and asserts the longest is under 250 ms; observed: none (nothing above the 50 ms reporting threshold). Not measured: designs far larger than the HA template; lines are not virtualised, and a file of several thousand lines would be the point to add that.
 
 ## 5. Tests
 
@@ -52,6 +53,7 @@ Feature `src/features/terraform/`. It calls the exporter in `src/core/terraform`
 |---|---|
 | `__tests__/hclTokens.test.ts` | Tokenizer: round trip over the HA export, block headers, attributes, references, nested interpolation, heredocs, line counting. |
 | `__tests__/terraform.test.tsx` | REQ-010.4 refusal in dialog and code view (list, disabled download, focus), REQ-010.1 file list, pinned provider, download through the real exporter and zip contents, REQ-010.5 variables, REQ-010.7 highlight of `aws_lb` for the ALB, other-file switch, no-block nodes, click and keyboard selection, copy, live update, idle when closed, shell wiring. |
+| `__tests__/variables.test.ts` | REQ-010.5 variables read back from `variables.tf`, including `var.region` of a design with no Region node. |
 | `__tests__/warnings.test.tsx` | REQ-010.1 an unmapped-component warning is listed and does not block the download. |
 | `e2e/terraform.spec.ts` | Real canvas and shell: HA web template from the gallery, Export menu and toolbar button, file list, zip download (exact provider pin, no backend or credentials), ALB selected on the canvas highlights `aws_lb.web_alb`, a click on the VPC block selects the VPC on the canvas, keyboard, a misplaced EC2 opened from a file is refused with the list, long-task check, axe (dialog, refusal, code view) in light and dark. |
 
@@ -63,3 +65,5 @@ Feature `src/features/terraform/`. It calls the exporter in `src/core/terraform`
 | 2 | Close the modal dialog when a violation is clicked? | Yes, so the canvas is visible; the Problems panel keeps the list. |
 | 3 | Syntax highlighter dependency? | None: a 150-line tokenizer is enough for what the printer emits. |
 | 4 | Virtualise long files? | Not yet (see section 4). |
+| 5 | Syntax colours: the design system has no code tokens | The code view uses the `cat-*` text tokens (verified AA on the code surface in both themes) and `fg-*`. A `--code-*` token set in `src/ui/tokens.css`, owned by the design system, would replace them; no feature file changes except `TOKEN_CLASS` in `CodeView.tsx`. |
+| 6 | Locale file | Strings go through `t(key, fallback)` like the inspector; there is no `locales/en.json` yet. |
