@@ -35,7 +35,7 @@ No back end. Everything runs in the browser; state lives in memory, in `localSto
 | `npm run e2e` | Playwright against a production build, **headless** |
 | `npm run check` | typecheck + lint + test |
 
-**Output hygiene.** Redirect long output to a file and read the failures only: `npx vitest run > "$TEMP/vt.log" 2>&1` then read the tail of the log. A tool wrapper in this environment can swallow or stale-cache terminal output of test runs; the redirected log is the reliable one.
+**Output hygiene.** Redirect long output to a file and read only the failures and the summary. In this environment `npx vitest` / `npm test` can be rewritten by a tool wrapper that swallows the report; run Vitest as `node node_modules/vitest/vitest.mjs run > "$TEMP/vt.log" 2>&1` and read the log (`grep -E "Tests |Test Files|FAIL|Error"`). `npm ci` first in a fresh worktree.
 
 ## 3. Folders
 
