@@ -175,23 +175,26 @@ test.describe('the golden run on the real canvas', () => {
     await expect(group.getByRole('button', { name: 'Pause' })).toBeVisible()
   })
 
-  test('REQ-004.2 a design with only private subnets is refused and says what is missing', async ({
+  test('REQ-004.2 a design with no traffic source is refused and says what is missing', async ({
     page,
   }) => {
     await openTemplate(page, 'single-ec2', 'Single EC2 web server')
-    // Take the internet gateway away: the public subnet loses its route to the internet.
-    await resourceNode(page, 'internet-gateway').first().click()
+    // The canvas never lets a design hold an unreachable public entry (it refuses deleting the
+    // route or the gateway while clients are connected), so a learner gets to a design that cannot
+    // run by removing the internet clients. The private-subnet-only refusal needs an imported file
+    // with a violation, and is covered by the engine, integration and UI unit tests (REQ-004.2).
+    await resourceNode(page, 'clients')
+      .first()
+      .click({ position: { x: 10, y: 8 } })
     await page.keyboard.press('Delete')
-    await expect(resourceNode(page, 'internet-gateway')).toHaveCount(0)
+    await expect(resourceNode(page, 'clients')).toHaveCount(0)
 
     await showLoadPanel(page)
     await run(page)
     const refusal = loadPanel(page).getByTestId('refusal')
     await expect(refusal).toContainText('This design cannot run yet')
-    await expect(refusal).toContainText('No entry point is reachable from the internet')
-    await expect(refusal).toContainText(/web-server is in a private subnet/)
+    await expect(refusal).toContainText('There is no Clients component')
     await expect(refusal.getByRole('button', { name: 'Open lesson' })).toBeVisible()
-    await expect(refusal.getByRole('button', { name: 'Show on canvas' })).toBeVisible()
   })
 
   test('REQ-004.14 pin the single EC2 run, change the design, run again, compare', async ({
