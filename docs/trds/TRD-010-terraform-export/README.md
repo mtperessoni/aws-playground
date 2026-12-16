@@ -2,7 +2,7 @@
 
 > Load this when you write or change a Terraform mapper, the generator, the export refusal, the source map, or the validation script.
 
-status: framework built; mappers pending · owner: Matheus · reviewed: 2026-12-16 · PRD: `../../product/prds/PRD-010-terraform-export/README.md` · ADR: `../../adr/0008-terraform-export.md`
+status: framework and network + services mappers built · owner: Matheus · reviewed: 2026-12-16 · PRD: `../../product/prds/PRD-010-terraform-export/README.md` · ADR: `../../adr/0008-terraform-export.md`
 
 ## 1. What exists
 
@@ -138,15 +138,53 @@ See ADR-0008. In short: a typed HCL model rather than string templates; mappers 
 
 | # | Question | Adopted default |
 |---|---|---|
-| 1 | What config key holds a region node's code? The network module owns it. | The generator looks at `region`, `code`, `regionCode`, `name`, then the node name, and falls back to `us-east-1` with a warning. Network: tell me the key and I will narrow this to it. |
+| 1 | What config key holds a region node's code? | Answered by the network TRD: `config.code`. The generator still also accepts `region`, `regionCode`, `name` and the node name, and falls back to `us-east-1` with a warning. |
 | 2 | Edges as mappers (peering routes, explicit dependencies)? | Not in the contract. A node mapper can read `ctx.index.edgesOf(node.id)` and set `edgeId` on its blocks. Add an edge mapper type when a real case needs it. |
 | 3 | One `main.tf` or a file per area? | One `main.tf`; the source map already carries the file, so splitting later changes no consumer. |
 | 4 | Pin policy for the provider | Exact `6.75.0`; bump deliberately, with a validate run. |
 | 5 | Terraform `>= 1.9.0` | Matches the CLI the export is validated with here; widen after testing an older CLI. |
 | 6 | `tflint` | Not installed here; the script reports it skipped. CI must install it and pass `--require-tflint`. |
 
-## 10. Needed from other modules
+## 10. Mappings of the network and services modules
 
-- **network (PRD-002)**: the config keys of `region`, `az`, `vpc`, `subnet`, `route-table`, `security-group`, ... (CIDR, AZ letter, rules) and, ideally, a stable way to read the AZ of a subnet, so mappers do not each re-derive it.
-- **services (PRD-003)**: instance type, engine, size keys and which child nodes make up a resource (a target group is part of `alb`, not a node).
-- **core owners**: nothing blocking. Optional: a `Design`-level region accessor in `core` so mappers and the generator stop guessing (question 1).
+`src/modules/network/terraform.ts` and `src/modules/services/terraform.ts`. Config keys come from `docs/trds/TRD-002-rules-engine/README.md` B1 and `services.md` section 5. Nodes that are only drawn (`region`, `az`, `clients`) map to nothing, on purpose.
+
+| Component | Resources |
+|---|---|
+| `vpc` | `aws_vpc` (CIDR is a variable) |
+| `subnet` | `aws_subnet` (CIDR variable, `availability_zone = "${var.region}<zone>"` from the AZ ancestor, `map_public_ip_on_launch`) |
+| `internet-gateway` | `aws_internet_gateway` |
+| `nat-gateway` | zonal: `aws_eip` + `aws_nat_gateway` (`elasticIp: false` is a private NAT); regional: `aws_nat_gateway` with `availability_mode = "regional"` |
+| `route-table` | `aws_route_table`, one `aws_route` per stored non-local route (igw, NAT, peering targets), `aws_route_table_association` per drawn subnet edge, `aws_main_route_table_association` when `main` |
+| `security-group` | `aws_security_group` + one `aws_vpc_security_group_ingress_rule` / `egress_rule` per rule (so groups can refer to each other) |
+| `vpc-endpoint` | `aws_vpc_endpoint`: gateway with the associated `route_table_ids`; interface with its subnet, attached security groups and `private_dns_enabled` |
+| `vpc-peering` | `aws_vpc_peering_connection` (same account and Region, `auto_accept`) |
+| `ec2` | `data.aws_ami` (Amazon Linux 2023, instance-type architecture) + `aws_instance` (instance type is a variable, IMDSv2 required) + IAM role, policy and instance profile when it points at S3, DynamoDB, SQS or Lambda |
+| `auto-scaling-group` | `data.aws_ami`, `aws_launch_template`, `aws_autoscaling_group`, target-tracking `aws_autoscaling_policy` (CPU, or requests per target behind an ALB), same IAM glue as `ec2` |
+| `alb`, `nlb` | `aws_lb`, one `aws_lb_target_group` per kind of target, `aws_lb_listener` (HTTPS/TLS read a `certificate_arn` variable, empty by default: the design holds no certificate), and per drawn edge `aws_lb_target_group_attachment`, `aws_autoscaling_attachment`, or `aws_lambda_permission` + attachment |
+| `lambda` | `aws_lambda_function` (code package is a `package` variable), IAM role with managed policies for logging, VPC access, SQS and DynamoDB streams and an inline policy for the services it points at, `aws_lambda_alias` + `aws_lambda_provisioned_concurrency_config` when provisioned |
+| `rds` | `aws_db_subnet_group` + `aws_db_instance` (class and storage are variables, `manage_master_user_password = true`: no password in the code) |
+| `elasticache` | `aws_elasticache_subnet_group` + `aws_elasticache_replication_group` (valkey, redis) or `aws_elasticache_cluster` (memcached) |
+| `dynamodb` | `aws_dynamodb_table` (on-demand or provisioned, optional stream) |
+| `s3` | `aws_s3_bucket`, versioning, website or public-access-block, `aws_s3_bucket_notification` + permissions for Lambda and SQS targets, `aws_s3_bucket_policy` for CloudFront readers |
+| `sqs` | `aws_sqs_queue` (FIFO naming, redrive to a queue it points at), `aws_lambda_event_source_mapping` per consumer, `aws_sqs_queue_policy` for S3 producers |
+| `api-gateway` | REST: `aws_api_gateway_rest_api`, resource, method, integration per target (Lambda proxy, DynamoDB PutItem and SQS SendMessage with an IAM role, HTTP proxy to ALB, NLB through a VPC link, EC2), deployment, stage, throttling, optional custom domain. HTTP: `aws_apigatewayv2_api`, integration, route, stage, optional VPC link and domain |
+| `cloudfront` | `aws_cloudfront_cache_policy` (default TTL), `aws_cloudfront_distribution` with one origin per target (S3 with origin access control, ALB/NLB, optionally a VPC origin, EC2, API Gateway, Lambda function URL), a placeholder origin when nothing is connected |
+| `route53` | `aws_route53_zone` (private zone gets the VPC) + one `aws_route53_record` per target (alias to ALB/NLB, CloudFront, website bucket, custom domain; CNAME to an API without one) with the routing policy |
+
+Variables are exposed for the region, VPC and subnet CIDRs, instance types, DB and cache classes, the Lambda package and certificate ARNs. Route and security group rule CIDRs stay literal.
+
+**Edges the export does not turn into code** (listed in a comment on the block when a mapper skips a target it was asked to map): API Gateway to S3, and an HTTP API to DynamoDB (both need request mappings the playground does not model); a REST API to a private ALB (AWS needs an NLB there); S3 to S3 replication, DynamoDB to DynamoDB global tables, RDS replicas and Lambda to Lambda invocation beyond the IAM permission. Lambda, EC2 and ASG roles only grant the actions named in `accessStatements` (services mapper).
+
+**Cross-module imports.** `services/terraform.ts` reads the network module's wiring helpers (`securityGroupsOf`) through `@/modules/network/terraform` (`securityGroupRefs`) and its own `selectSubnets`.
+
+**Mapped to nothing, on purpose.** `clients` (`src/modules/clients/terraform.ts`) is the learner's users on the internet. The observability components (`src/modules/observability/terraform.ts`: `agent-newrelic`, `agent-datadog`, `agent-cloudwatch`, `agent-otel`, `agent-fluent-bit`, `backend`) are software on a host and vendor services outside AWS; the AWS provider has no resource for them, and the playground models no log group or dashboard, so none is generated. The mapper exists so the coverage test sees a statement, not a gap.
+
+**Templates.** `exampleDesigns.ts` also exports `templateDesigns()` (every `src/modules/*/templates.ts`); `npm run validate:terraform -- --examples --ha` runs the examples of every module, the starter templates and the HA web design (REQ-010.3).
+
+**Observed discrepancy.** The services `examples.ts` writes AZ `config.zone` as a full name (`us-east-1a`); the network contract says one letter (`a`). The mappers accept both (the last letter is used).
+
+## 11. Needed from other modules
+
+- **network / services**: nothing blocking. Optional: a shared accessor for "the Region code of this design" so the generator stops guessing (open question 1 is answered, but each module could expose it).
+- **clients (PRD-004), containers (PRD-007), observability (PRD-009)**: add `src/modules/<m>/terraform.ts` when they ship; `STRICT_TF_COVERAGE=1` fails until every registered component has a mapper.
