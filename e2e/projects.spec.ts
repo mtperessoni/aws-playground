@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { dismissGallery, openApp } from './helpers'
 
 /**
  * Save, open, export, the project library and autosave (REQ-001.11, REQ-001.13). The canvas is a
@@ -84,7 +85,7 @@ async function renameTo(page: Page, name: string) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await openApp(page)
   await expect(fileGroup(page)).toBeVisible()
 })
 
@@ -269,6 +270,7 @@ test.describe('REQ-001.13 autosave and restore', () => {
       .click()
     await expect(projectButton(page, 'Untitled design')).toBeVisible()
     await page.reload()
+    await dismissGallery(page)
     await expect(fileGroup(page)).toBeVisible()
     await expect(page.getByRole('dialog', { name: 'Restore your last design?' })).toHaveCount(0)
   })
@@ -281,7 +283,7 @@ test.describe('REQ-001.13 autosave and restore', () => {
         return original.call(this, key, value)
       }
     })
-    await page.goto('/')
+    await openApp(page)
     await openDesign(page, 'Too big', false)
     await expect(page.getByText(/Autosave paused: browser storage is full/)).toBeVisible()
     await renameTo(page, 'Still editable')
@@ -343,7 +345,7 @@ test.describe('REQ-001.11 project library', () => {
         return original.call(this, key, value)
       }
     })
-    await page.goto('/')
+    await openApp(page)
     await openDesign(page, 'Large', false)
     await fileGroup(page).getByRole('button', { name: 'Projects' }).click()
     const dialog = page.getByRole('dialog', { name: 'Project library' })
