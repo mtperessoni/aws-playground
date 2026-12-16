@@ -30,11 +30,20 @@ function defaultItem(fields: SettingField[]): JsonObject {
   return row
 }
 
-/** A new row as stored: only the fields that apply, without the empty ones. */
+/**
+ * A new row as stored: the fields that apply, without the empty ones. A field hidden by
+ * `visibleWhen` keeps its number or choice, because the component schema may still require it
+ * (an "all traffic" rule has no port inputs but is stored with ports 0 to 65535).
+ */
 function tidy(field: ListSetting, row: JsonObject): JsonObject {
   const out: JsonObject = {}
-  for (const f of visibleFields(field, row)) {
-    const v = row[f.key]
+  const shown = new Set(visibleFields(field, row).map((f) => f.key))
+  for (const f of field.itemFields) {
+    let v = row[f.key]
+    if (!shown.has(f.key)) {
+      if (f.kind !== 'number' && f.kind !== 'select' && f.kind !== 'switch') continue
+      if (f.kind === 'number' && /^to/i.test(f.key) && f.max !== undefined) v = f.max
+    }
     if (v === undefined || v === '' || (Array.isArray(v) && v.length === 0)) continue
     out[f.key] = v
   }
@@ -126,14 +135,17 @@ function ListRow({
         </span>
       </div>
       {isObject(row) ? (
-        <RowFields
-          field={field}
-          row={draft.value}
-          design={design}
-          onChange={draft.change}
-          onCommit={draft.flush}
-          onRevert={draft.revert}
-        />
+        <fieldset className="contents">
+          <legend className="sr-only">{name}</legend>
+          <RowFields
+            field={field}
+            row={draft.value}
+            design={design}
+            onChange={draft.change}
+            onCommit={draft.flush}
+            onRevert={draft.revert}
+          />
+        </fieldset>
       ) : (
         <p className="text-xs text-fail-fg">{t('badRow', 'This entry is not valid. Remove it.')}</p>
       )}

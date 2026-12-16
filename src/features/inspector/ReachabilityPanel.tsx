@@ -81,10 +81,18 @@ function usePathOverlay(design: Design, result: ReachResult | null) {
         mine[hop.nodeId] = { status: hop.ok ? 'ok' : 'fail' }
     }
     const store = useOverlayStore.getState()
+    const before: Record<string, NodeOverlay | undefined> = {}
+    for (const id of Object.keys(mine)) before[id] = store.nodes[id]
     store.set({ nodes: { ...store.nodes, ...mine } })
     return () => {
       const live = { ...useOverlayStore.getState().nodes }
-      for (const id of Object.keys(mine)) delete live[id]
+      for (const id of Object.keys(mine)) {
+        // Only undo what is still ours; give another producer's status back.
+        if (live[id] !== mine[id]) continue
+        const prev = before[id]
+        if (prev) live[id] = prev
+        else delete live[id]
+      }
       useOverlayStore.getState().set({ nodes: live })
     }
   }, [design, result])

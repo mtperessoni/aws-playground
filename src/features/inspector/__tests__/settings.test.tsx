@@ -82,7 +82,6 @@ describe('REQ-001.9 settings panel: what it shows', () => {
 
   it('REQ-001.9 summarises a multi-selection and an edge selection', () => {
     load(networkDesign())
-    const d = useDesignStore.getState().design
     useDesignStore.getState().commit((x) => {
       x.edges.push({ id: 'e1', source: 'subnet-a', target: 'rt', type: 'association', config: {} })
     })
@@ -96,7 +95,6 @@ describe('REQ-001.9 settings panel: what it shows', () => {
     expect(screen.getByText('association')).toBeInTheDocument()
     expect(screen.getByText('subnet-a')).toBeInTheDocument()
     expect(screen.getByText('routes')).toBeInTheDocument()
-    expect(d.nodes.length).toBeGreaterThan(0)
   })
 
   it('REQ-001.9 honours visibleWhen: a regional NAT gateway has no Elastic IP switch', async () => {
@@ -367,6 +365,49 @@ describe('REQ-001.9 settings panel: list fields', () => {
     expect(screen.getByRole('listitem', { name: 'Inbound rule 1' })).toBeInTheDocument()
   })
 
+  it('REQ-001.9 list: an "All traffic" rule has no port inputs and is stored with the full port range', async () => {
+    load(networkDesign(), 'sg')
+    render(<SettingsPanel />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Add inbound rule' }))
+    const fresh = screen.getByRole('group', { name: 'New inbound rule' })
+    const protocol = within(fresh).getByRole('combobox', { name: 'Protocol' })
+    protocol.focus()
+    await user.keyboard('{Enter}')
+    await user.click(await screen.findByRole('option', { name: 'All traffic' }))
+    expect(within(fresh).queryByRole('spinbutton', { name: 'From port' })).toBeNull()
+    fireEvent.change(within(fresh).getByRole('textbox', { name: 'Source CIDR' }), {
+      target: { value: '10.0.0.0/16' },
+    })
+    await user.click(within(fresh).getByRole('button', { name: 'Add' }))
+    expect(nodeOf('sg').config.inbound).toEqual([
+      { protocol: 'all', fromPort: 0, toPort: 65535, cidr: '10.0.0.0/16' },
+    ])
+    expect(undoSteps()).toBe(1)
+  })
+
+  it('REQ-001.9 list: a message about a row does not follow another row after a reorder', async () => {
+    const d = networkDesign()
+    const rt = d.nodes.find((n) => n.id === 'rt')
+    if (rt)
+      rt.config = {
+        ...rt.config,
+        routes: [
+          { destination: 'local', target: 'local' },
+          { destination: '10.9.0.0/16', target: 'igw' },
+        ],
+      }
+    load(d, 'rt')
+    render(<SettingsPanel />)
+    const row = screen.getByRole('listitem', { name: 'Route 2' })
+    const dest = within(row).getByRole('textbox', { name: 'Destination' })
+    fireEvent.change(dest, { target: { value: 'not-a-cidr' } })
+    fireEvent.blur(dest)
+    expect(within(row).getByRole('alert')).toHaveTextContent('Not applied')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Move Route 2 up' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('REQ-001.9 list: a rule with both a CIDR and a group is refused and not stored', async () => {
     load(networkDesign(), 'sg')
     render(<SettingsPanel />)
@@ -482,6 +523,7 @@ describe('REQ-001.9 settings panel: the rules refuse what AWS refuses', () => {
     )
     idle()
     expect(nodeOf('sg').name).toBe('renamed elsewhere')
+    expect(nodeOf('sg').config.description).toBe('typed')
   })
 
   it('REQ-001.9 leaving the panel flushes a typed value instead of losing it', () => {

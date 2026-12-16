@@ -28,6 +28,8 @@ export function useDraft<T>(committed: T, run: (value: T) => EditOutcome): Draft
   const [outcome, setOutcome] = useState<EditOutcome | null>(null)
   const pending = useRef<{ v: T } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // True while the design change we are about to see is our own commit: its outcome (a warning) stays.
+  const own = useRef(false)
   const runRef = useRef(run)
   runRef.current = run
 
@@ -41,7 +43,9 @@ export function useDraft<T>(committed: T, run: (value: T) => EditOutcome): Draft
     const p = pending.current
     if (!p) return
     pending.current = null
-    setOutcome(runRef.current(p.v))
+    const out = runRef.current(p.v)
+    own.current = out.committed
+    setOutcome(out)
   }, [cancel])
 
   // The design moved under us (our own commit, undo, another panel): follow it.
@@ -50,6 +54,10 @@ export function useDraft<T>(committed: T, run: (value: T) => EditOutcome): Draft
     cancel()
     pending.current = null
     setDraft(null)
+    // Something else changed the design (undo, a reorder, another panel): an old message would
+    // describe the wrong value.
+    if (!own.current) setOutcome(null)
+    own.current = false
   }, [key, cancel])
 
   // Leaving the panel with an edit still waiting must not lose it.

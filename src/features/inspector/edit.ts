@@ -40,10 +40,11 @@ export function applyConfigPatch(nodeId: string, patch: JsonObject): EditOutcome
     const before = def.configSchema.safeParse(node.config)
     const after = def.configSchema.safeParse({ ...node.config, ...patch })
     if (!after.success) {
-      const known = new Set(
-        before.success ? [] : before.error.issues.map((i) => `${i.path.join('.')}|${i.message}`),
-      )
-      const fresh = after.error.issues.filter((i) => !known.has(`${i.path.join('.')}|${i.message}`))
+      // List positions are left out of the path: removing or moving a row must not make an old issue look new.
+      const sig = (i: { path: PropertyKey[]; message: string }) =>
+        `${i.path.filter((p) => typeof p !== 'number').join('.')}|${i.message}`
+      const known = new Set(before.success ? [] : before.error.issues.map(sig))
+      const fresh = after.error.issues.filter((i) => !known.has(sig(i)))
       const first = fresh[0]
       if (first) return { committed: false, error: first.message }
     }

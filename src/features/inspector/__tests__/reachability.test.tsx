@@ -180,7 +180,7 @@ describe('REQ-002.10 reachability overlay', () => {
         setConfig(x, 'rt-private', { routes: [{ destination: 'local', target: 'local' }] }),
       ),
     )
-    useOverlayStore.getState().set({ nodes: { alb: { status: 'warn' } } })
+    useOverlayStore.getState().set({ nodes: { alb: { status: 'warn' }, web: { status: 'warn' } } })
     const { unmount } = render(<ReachabilityPanel />)
     await ask(userEvent.setup(), /^web/, /^The internet/)
     const nodes = useOverlayStore.getState().nodes
@@ -190,7 +190,11 @@ describe('REQ-002.10 reachability overlay', () => {
     expect(nodes.alb).toEqual({ status: 'warn' })
 
     unmount()
-    expect(useOverlayStore.getState().nodes).toEqual({ alb: { status: 'warn' } })
+    // ...including on a node of the path that the trace had painted over.
+    expect(useOverlayStore.getState().nodes).toEqual({
+      alb: { status: 'warn' },
+      web: { status: 'warn' },
+    })
   })
 
   it('REQ-002.10 follows the design: fixing the route turns the failing hop green', async () => {
