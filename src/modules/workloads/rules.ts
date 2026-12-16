@@ -124,6 +124,8 @@ const WHY: Partial<Record<IssueCode, string>> = {
   'nodeport-invalid':
     'A node port is opened on every node, so it must fall in the cluster node-port range (30000 to 32767 by default), and a ClusterIP Service has none.',
   'ingress-no-rules': 'An Ingress without a rule routes nothing.',
+  'ingress-rule-no-paths':
+    'The API requires every HTTP rule to list at least one path, so a rule with a host and no path is rejected.',
   'ingress-path-invalid':
     'A Prefix or Exact path is matched against the URL path, which begins with "/".',
   'ingress-host-invalid':

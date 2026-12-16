@@ -128,16 +128,18 @@ export function ingressManifest(i: Ingress): Manifest {
     },
     spec: {
       ingressClassName: 'alb',
-      rules: i.rules.map((r) => ({
-        ...(r.host ? { host: r.host } : {}),
-        http: {
-          paths: r.paths.map((p) => ({
-            path: p.path,
-            pathType: p.pathType,
-            backend: { service: { name: p.serviceName, port: { number: p.servicePort } } },
-          })),
-        },
-      })),
+      rules: i.rules
+        .filter((r) => r.paths.length > 0)
+        .map((r) => ({
+          ...(r.host ? { host: r.host } : {}),
+          http: {
+            paths: r.paths.map((p) => ({
+              path: p.path,
+              pathType: p.pathType,
+              backend: { service: { name: p.serviceName, port: { number: p.servicePort } } },
+            })),
+          },
+        })),
     },
   }
 }

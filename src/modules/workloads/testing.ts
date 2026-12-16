@@ -57,8 +57,24 @@ function validatorFor(manifest: Manifest): ValidateFunction | string {
 export function schemaErrors(manifest: Manifest): string[] {
   const fn = validatorFor(manifest)
   if (typeof fn === 'string') return [fn]
-  if (fn(manifest)) return []
-  return (fn.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.message ?? 'invalid'}`)
+  if (!fn(manifest))
+    return (fn.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.message ?? 'invalid'}`)
+  return apiConstraints(manifest)
+}
+
+/**
+ * Constraints the API server enforces that the published JSON schema does not express (it has no
+ * `minItems`): an Ingress HTTP rule needs at least one path.
+ */
+function apiConstraints(manifest: Manifest): string[] {
+  if (manifest.kind !== 'Ingress') return []
+  const rules =
+    (manifest.spec as { rules?: { http?: { paths?: unknown[] } }[] } | undefined)?.rules ?? []
+  return rules.flatMap((r, i) =>
+    (r.http?.paths?.length ?? 0) === 0
+      ? [`/spec/rules/${i}/http/paths must have at least 1 item`]
+      : [],
+  )
 }
 
 // ----------------------------------------------------------------------------- ECS check

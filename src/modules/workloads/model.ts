@@ -283,6 +283,18 @@ export function readWorkloads(design: Design): WorkloadsState {
 
 const safeCache = new WeakMap<object, WorkloadsState>()
 
+/** Unreadable data read cluster by cluster: readable clusters are kept, the others read as empty. */
+function salvageWorkloads(design: Design): WorkloadsState {
+  const editable = editableWorkloads(design)
+  if (!editable) return emptyWorkloads()
+  const clusters: WorkloadsState['clusters'] = {}
+  for (const [id, entry] of Object.entries(editable.rawClusters)) {
+    const parsed = ClusterWorkloadsSchema.safeParse(entry)
+    if (parsed.success) clusters[id] = parsed.data
+  }
+  return { version: WORKLOADS_VERSION, clusters }
+}
+
 /**
  * Like `readWorkloads`, but never throws: unreadable data reads as empty (rules report it).
  * Memoised on the stored value, which is immutable inside a design: do not mutate the result.
@@ -293,7 +305,7 @@ export function readWorkloadsSafe(design: Design): WorkloadsState {
   const hit = safeCache.get(raw)
   if (hit) return hit
   const result = parseWorkloads(raw)
-  const state = result.ok ? result.state : emptyWorkloads()
+  const state = result.ok ? result.state : salvageWorkloads(design)
   safeCache.set(raw, state)
   return state
 }
@@ -310,6 +322,70 @@ export function clusterWorkloads(design: Design, clusterId: string): ClusterWork
 }
 
 /** JSON-clean copy of a state: undefined fields dropped, ready for `design.extensions`. */
-export function serializeWorkloads(state: WorkloadsState): JsonValue {
+export function serializeWorkloads(state: WorkloadsState | ClusterWorkloads): JsonValue {
   return JSON.parse(JSON.stringify(state)) as JsonValue
+}
+
+// ----------------------------------------------------------------------------- total reading for edits
+
+/**
+ * The stored extension prepared for an edit: the raw top-level object (unknown keys kept) and its
+ * raw per-cluster entries. Never throws. `undefined` means the data cannot be edited safely (not an
+ * object, or written by a newer version): edits then change nothing instead of overwriting it.
+ */
+export interface EditableWorkloads {
+  base: Record<string, JsonValue>
+  rawClusters: Record<string, JsonValue>
+}
+
+export function editableWorkloads(design: Design): EditableWorkloads | undefined {
+  const raw = design.extensions[WORKLOADS_KEY]
+  if (raw === undefined || raw === null)
+    return { base: { version: WORKLOADS_VERSION }, rawClusters: {} }
+  if (typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  let obj = raw as Record<string, JsonValue>
+  const version = typeof obj.version === 'number' ? obj.version : WORKLOADS_VERSION
+  if (version > WORKLOADS_VERSION) return undefined
+  try {
+    for (let v = version; v < WORKLOADS_VERSION; v++) {
+      const migrate = MIGRATIONS[v]
+      if (migrate) obj = migrate(obj)
+    }
+  } catch {
+    return undefined
+  }
+  const clusters = obj.clusters
+  const rawClusters =
+    clusters && typeof clusters === 'object' && !Array.isArray(clusters)
+      ? (clusters as Record<string, JsonValue>)
+      : {}
+  return { base: obj, rawClusters }
+}
+
+/** One cluster's workloads from its raw entry; an unreadable entry reads as empty. */
+export function readClusterLenient(
+  rawClusters: Record<string, JsonValue>,
+  clusterId: string,
+): ClusterWorkloads {
+  const parsed = ClusterWorkloadsSchema.safeParse(rawClusters[clusterId] ?? {})
+  return parsed.success ? parsed.data : emptyCluster()
+}
+
+/** The extension value with one cluster replaced; every other key and cluster is kept as stored. */
+export function withClusterWritten(
+  editable: EditableWorkloads,
+  clusterId: string,
+  cluster: ClusterWorkloads,
+): JsonValue {
+  return {
+    ...editable.base,
+    version: WORKLOADS_VERSION,
+    clusters: { ...editable.rawClusters, [clusterId]: serializeWorkloads(cluster) },
+  }
+}
+
+/** The extension value without one cluster. */
+export function withClusterDropped(editable: EditableWorkloads, clusterId: string): JsonValue {
+  const { [clusterId]: _gone, ...rest } = editable.rawClusters
+  return { ...editable.base, version: WORKLOADS_VERSION, clusters: rest }
 }

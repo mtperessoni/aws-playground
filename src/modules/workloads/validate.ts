@@ -35,6 +35,7 @@ export type IssueCode =
   | 'service-no-ports'
   | 'nodeport-invalid'
   | 'ingress-no-rules'
+  | 'ingress-rule-no-paths'
   | 'ingress-path-invalid'
   | 'ingress-host-invalid'
   | 'hpa-min-max'
@@ -317,6 +318,15 @@ export function ingressIssues(i: Ingress): Issue[] {
   const paths = i.rules.flatMap((r) => r.paths)
   if (paths.length === 0)
     out.push(issue('ingress-no-rules', 'rules', 'An Ingress needs at least one host/path rule'))
+  for (const r of i.rules)
+    if (r.paths.length === 0)
+      out.push(
+        issue(
+          'ingress-rule-no-paths',
+          'rules',
+          `The rule for ${r.host ? `host "${r.host}"` : 'all hosts'} has no path; every rule needs at least one`,
+        ),
+      )
   for (const r of i.rules)
     if (r.host !== undefined && r.host !== '' && !isHost(r.host))
       out.push(issue('ingress-host-invalid', 'rules', `Host "${r.host}" is not a valid DNS name`))
