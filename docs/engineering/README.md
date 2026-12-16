@@ -69,7 +69,7 @@ Everything is discovered by file-name convention with `import.meta.glob`, so par
 |---|---|---|
 | `src/modules/<m>/components.ts` | `ComponentDefinition[]` | `core/bootstrap.ts` |
 | `src/modules/<m>/rules.ts` | `Rule[]` | `core/bootstrap.ts` |
-| `src/modules/<m>/reachability.ts` | `ReachabilityFn` (one module only: network) | `core/bootstrap.ts` |
+| `src/modules/<m>/reachability.ts` | `Partial<NetworkFacts>` — `canReach`, `isPublicSubnet` (one module only: network) | `core/bootstrap.ts` |
 | `src/modules/<m>/examples.ts` | `Example[]` — `{ componentId, title, build(): Design }`, a minimal valid design per component ("Try it", PRD-005) | lessons feature |
 | `src/modules/<m>/sim.ts` | simulation models (shape owned by `core/sim`) | `core/sim` |
 | `src/modules/<m>/terraform.ts` | Terraform mappers (shape owned by `core/terraform`) | `core/terraform` |
@@ -94,7 +94,7 @@ A subsystem that adds a new convention writes its own discovery next to its code
 
 **Shell** (`core/shell`). `Contributions` plug panels, toolbar controls, the canvas and global overlays into the app. `useShellStore` opens panels and dialogs; `openLesson({lessonId, section})` opens a lesson from anywhere. `useSelectionStore` holds the canvas selection and a `focus(nodeId)` request. `useOverlayStore` carries simulation / reachability / telemetry status for the canvas to paint; it is never saved.
 
-**Reachability** (`core/reachability.ts`). `canReach(design, from, to)` returns hops and the blocking hop. The network module registers the real one.
+**Network facts** (`core/reachability.ts`). `canReach(design, from, to)` returns hops and the blocking hop; `isPublicSubnet(design, subnetId)` is derived from routes. The network module registers the real ones; other modules call these two functions and, in their own tests, stub them with `registerNetworkFacts({...})`.
 
 ## 6. Content formats
 

@@ -1,6 +1,6 @@
 import { registerComponents } from './catalog/registry'
 import type { ComponentDefinition } from './catalog/types'
-import { type ReachabilityFn, registerReachability } from './reachability'
+import { type NetworkFacts, registerNetworkFacts } from './reachability'
 import { registerRules } from './rules/registry'
 import type { Rule } from './rules/types'
 import './i18n'
@@ -39,8 +39,11 @@ assertUnique('rule', ruleEntries)
 for (const [, defs] of componentEntries) registerComponents(defs)
 for (const [, rules] of ruleEntries) registerRules(rules)
 
-// src/modules/<name>/reachability.ts, default export: ReachabilityFn (the network module provides it).
-const reachFiles = import.meta.glob<{ default: ReachabilityFn }>('/src/modules/*/reachability.ts', {
-  eager: true,
-})
-for (const m of Object.values(reachFiles)) registerReachability(m.default)
+// src/modules/<name>/reachability.ts, default export: Partial<NetworkFacts> (the network module provides it).
+const reachFiles = import.meta.glob<{ default: Partial<NetworkFacts> }>(
+  '/src/modules/*/reachability.ts',
+  {
+    eager: true,
+  },
+)
+for (const m of Object.values(reachFiles)) registerNetworkFacts(m.default)

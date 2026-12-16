@@ -4,7 +4,7 @@ import type { Explanation } from './rules/types'
 /**
  * Can traffic get from one node to another? Owned by the network module (PRD-002), consumed by the
  * simulation (path enforcement), observability (egress warnings) and the reachability trace UI.
- * The network module registers the real implementation from `src/modules/network/reachability.ts`.
+ * The network module registers the real implementation from `src/modules/network/reachability.ts` (default export: `Partial<NetworkFacts>`).
  */
 export interface Hop {
   nodeId: string
@@ -27,19 +27,36 @@ export interface ReachResult {
 
 export type ReachabilityFn = (design: Design, fromId: string, toId: string) => ReachResult
 
-let impl: ReachabilityFn = (design, from, to) => {
-  const direct = design.edges.some((e) => e.source === from && e.target === to)
-  const hops: Hop[] = [
-    { nodeId: from, ok: true },
-    { nodeId: to, ok: direct },
-  ]
-  return { reachable: direct, hops, blockedAt: direct ? undefined : hops[1] }
+/** Facts about the network that other modules' rules need (derived from routes, never a label). */
+export interface NetworkFacts {
+  canReach: ReachabilityFn
+  /** A subnet is public when its route table sends 0.0.0.0/0 to an internet gateway. */
+  isPublicSubnet(design: Design, subnetId: string): boolean
 }
 
-export function registerReachability(fn: ReachabilityFn): void {
-  impl = fn
+const fallback: NetworkFacts = {
+  canReach(design, from, to) {
+    const direct = design.edges.some((e) => e.source === from && e.target === to)
+    const hops: Hop[] = [
+      { nodeId: from, ok: true },
+      { nodeId: to, ok: direct },
+    ]
+    return { reachable: direct, hops, blockedAt: direct ? undefined : hops[1] }
+  },
+  isPublicSubnet: () => false,
+}
+
+let facts: NetworkFacts = fallback
+
+/** Called with the network module's implementation; tests of other modules call it with stubs. */
+export function registerNetworkFacts(impl: Partial<NetworkFacts>): void {
+  facts = { ...fallback, ...impl }
 }
 
 export function canReach(design: Design, fromId: string, toId: string): ReachResult {
-  return impl(design, fromId, toId)
+  return facts.canReach(design, fromId, toId)
+}
+
+export function isPublicSubnet(design: Design, subnetId: string): boolean {
+  return facts.isPublicSubnet(design, subnetId)
 }
