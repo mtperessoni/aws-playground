@@ -1,9 +1,11 @@
 import type { JsonObject } from '../../json'
 import { assume, cite, citeSetting, DOCS } from '../constants'
+import { overheadConstants, overheadShare } from '../extensions'
 import { NO_CAPACITY_LOAD } from '../math/fluidQueue'
 import type {
   ConstantUse,
   EntryVerdict,
+  HostOverhead,
   LimitInfo,
   ModelContext,
   ModelInstance,
@@ -38,8 +40,11 @@ export interface FunctionParams {
 export const LAMBDA_MB_PER_VCPU = 1769
 
 /** Reads a function's settings from a node's config (keys in TRD-004 section 6). */
-export function lambdaParams(config: JsonObject): FunctionParams {
-  const memoryMB = num(config, 'memoryMb', num(config, 'memoryMB', 128))
+export function lambdaParams(config: JsonObject, overhead?: HostOverhead): FunctionParams {
+  const configured = num(config, 'memoryMb', num(config, 'memoryMB', 128))
+  // An extension or layer (an agent) takes its memory out of the function's memory size.
+  const agentMb = overhead ? overheadShare(overhead, 'function').memoryMb : 0
+  const memoryMB = Math.max(1, configured - agentMb)
   const timeoutS = num(config, 'timeoutSeconds', 900)
   const provisioned = Math.max(0, Math.floor(num(config, 'provisionedConcurrency', 0)))
   const accountConcurrency = num(config, 'accountConcurrency', 1000)
@@ -58,6 +63,7 @@ export function lambdaParams(config: JsonObject): FunctionParams {
     provisionedConcurrency: provisioned,
     timeoutMs: timeoutS * 1000,
     constants: [
+      ...(overhead ? overheadConstants(overhead) : []),
       citeSetting(
         'lambda.concurrency',
         'Concurrent executions per Region (account default)',
@@ -228,6 +234,7 @@ export class FunctionPool {
         requestRate: { limit: rpsCap, used: served, throttled },
       },
       metrics: { concurrency: concUsed },
+      hostCounts: { environment: Math.max(1, Math.ceil(concUsed)) },
     }
   }
 }

@@ -11,15 +11,26 @@ export { createSimClient, type SimClient } from './client'
 export { describeNode, type NodeModelInfo } from './describe'
 export { runSimulation, SimulationCancelled, SimulationRefused, Simulator } from './engine'
 export {
+  clearSimExtensions,
+  hostOverheadOf,
+  listSimExtensions,
+  overheadConstants,
+  overheadShare,
+  registerSimExtension,
+} from './extensions'
+export { FaultSchema, getFaults, withFaults } from './faults'
+export {
   type EdgeFrame,
   type Frame,
   frameAt,
   MAX_SPEED,
   MIN_SPEED,
   type NodeFrame,
+  type Overlay,
   overlayAt,
   PlaybackController,
   type PlaybackState,
+  telemetryEdgesAt,
 } from './playback'
 export {
   getLoadProfile,

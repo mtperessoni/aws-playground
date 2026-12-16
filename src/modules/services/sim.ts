@@ -72,7 +72,7 @@ const CACHE_PORT: Record<string, number> = { valkey: 6379, redis: 6379, memcache
 const models: SimModel[] = [
   serverPoolModel({
     type: 'ec2',
-    params: (ctx) => instanceParams(ctx.config),
+    params: (ctx) => instanceParams(ctx.config, { overhead: ctx.overhead }),
     internetEntry: publicPathEntry,
   }),
   autoScalingGroupModel({
@@ -93,7 +93,10 @@ const models: SimModel[] = [
     internetEntry: (ctx) => internetFacingEntry(ctx),
     listenPort: (ctx) => num(ctx.config, 'listenerPort', 443),
   }),
-  functionPoolModel({ type: 'lambda', params: (ctx) => lambdaParams(ctx.config) }),
+  functionPoolModel({
+    type: 'lambda',
+    params: (ctx) => lambdaParams(ctx.config, ctx.overhead),
+  }),
   {
     ...databaseModel({ type: 'rds', params: (ctx) => rdsParams(ctx.config) }),
     listenPort: (ctx) => DB_PORT[String(ctx.config.engine)] ?? 5432,

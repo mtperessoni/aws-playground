@@ -1,8 +1,10 @@
 import { indexDesign } from '../design/design'
 import type { Design, DesignNode } from '../design/schema'
+import { hostOverheadOf } from './extensions'
+import { getFaults } from './faults'
 import type { LoadProfile } from './profile'
 import { getSimModel } from './registry'
-import type { ModelContext, NeighbourRef, SimModel } from './types'
+import type { Fault, ModelContext, NeighbourRef, SimModel } from './types'
 
 export type ModelLookup = (type: string) => SimModel | undefined
 
@@ -22,6 +24,7 @@ export function buildContext(
   profile: LoadProfile,
   dt: number,
   lookup: ModelLookup,
+  faults: readonly Fault[] = getFaults(design),
 ): ModelContext {
   const index = indexDesign(design)
   const ref = (nodeId: string): NeighbourRef | undefined => {
@@ -51,6 +54,7 @@ export function buildContext(
     return 'default'
   }
 
+  const inside = new Set([node.id, ...index.descendants(node.id).map((n) => n.id)])
   return {
     design,
     index,
@@ -62,5 +66,7 @@ export function buildContext(
     upstream,
     downstream,
     azOf,
+    overhead: hostOverheadOf(design, node),
+    faults: faults.filter((f) => inside.has(f.targetId)),
   }
 }
