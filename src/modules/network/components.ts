@@ -1,0 +1,282 @@
+import type { ComponentDefinition } from '@/core/catalog/types'
+import {
+  defaults,
+  ENDPOINT_SERVICES,
+  GATEWAY_ENDPOINT_SERVICES,
+  NET,
+  REGION_OPTIONS,
+  schemas,
+  ZONE_OPTIONS,
+} from './config'
+import { SubnetBody } from './SubnetBody'
+
+/**
+ * The ten network components (PRD-002). Ids are written into saved files: never rename one.
+ * Config keys and edge conventions are documented in docs/trds/TRD-002-rules-engine/README.md.
+ *
+ * Route entries (`routes`) and security group rules (`inbound`, `outbound`) are lists: the settings
+ * form kinds in `core/catalog` cannot edit lists yet, so the settings panel edits them through
+ * `withRoute`/`withoutRoute`/`withSgRule`/`withoutSgRule` from `./config`.
+ */
+const components: ComponentDefinition[] = [
+  {
+    id: NET.region,
+    category: 'network',
+    label: 'Region',
+    aliases: ['aws region', 'geography', 'us-east-1'],
+    summary: 'A geographic area with several isolated Availability Zones; it holds your VPCs.',
+    icon: NET.region,
+    container: true,
+    defaultSize: { width: 1000, height: 640 },
+    minSize: { width: 320, height: 220 },
+    defaultConfig: defaults.region,
+    configSchema: schemas.region,
+    settings: [
+      {
+        key: 'code',
+        kind: 'select',
+        label: 'Region',
+        options: REGION_OPTIONS.map((r) => ({ ...r })),
+      },
+    ],
+    phase: 'skeleton',
+  },
+  {
+    id: NET.az,
+    category: 'network',
+    label: 'Availability Zone',
+    aliases: ['az', 'zone', 'availability zone', 'data center'],
+    summary: 'One isolated location of a Region. Subnets live in exactly one.',
+    icon: NET.az,
+    container: true,
+    defaultSize: { width: 420, height: 380 },
+    minSize: { width: 240, height: 160 },
+    defaultConfig: defaults.az,
+    configSchema: schemas.az,
+    settings: [
+      {
+        key: 'zone',
+        kind: 'select',
+        label: 'Zone',
+        help: 'The letter after the Region code: us-east-1a is zone a.',
+        options: ZONE_OPTIONS,
+      },
+    ],
+    phase: 'skeleton',
+  },
+  {
+    id: NET.vpc,
+    category: 'network',
+    label: 'VPC',
+    aliases: ['virtual private cloud', 'network', 'vnet'],
+    summary: 'Your private, isolated network inside a Region, with its own address range.',
+    icon: NET.vpc,
+    container: true,
+    defaultSize: { width: 860, height: 520 },
+    minSize: { width: 320, height: 200 },
+    defaultConfig: defaults.vpc,
+    configSchema: schemas.vpc,
+    settings: [
+      {
+        key: 'cidr',
+        kind: 'cidr',
+        label: 'IPv4 CIDR',
+        placeholder: '10.0.0.0/16',
+        help: 'Between /16 and /28. Prefer the private ranges 10/8, 172.16/12 or 192.168/16.',
+      },
+      {
+        key: 'enableDnsSupport',
+        kind: 'switch',
+        label: 'DNS resolution',
+        help: 'Resolve names through the Amazon DNS server.',
+      },
+      {
+        key: 'enableDnsHostnames',
+        kind: 'switch',
+        label: 'DNS hostnames',
+        help: 'Give instances DNS hostnames. Interface endpoints with private DNS need both switches.',
+      },
+    ],
+    phase: 'skeleton',
+  },
+  {
+    id: NET.subnet,
+    category: 'network',
+    label: 'Subnet',
+    aliases: ['public subnet', 'private subnet', 'cidr block'],
+    summary:
+      'A slice of the VPC address range in one Availability Zone. Public or private follows from its routes.',
+    icon: NET.subnet,
+    container: true,
+    defaultSize: { width: 320, height: 200 },
+    minSize: { width: 180, height: 110 },
+    defaultConfig: defaults.subnet,
+    configSchema: schemas.subnet,
+    settings: [
+      {
+        key: 'cidr',
+        kind: 'cidr',
+        label: 'IPv4 CIDR',
+        placeholder: '10.0.1.0/24',
+        help: 'Inside the VPC CIDR, between /16 and /28. AWS keeps 5 addresses of every subnet.',
+      },
+      {
+        key: 'autoAssignPublicIp',
+        kind: 'switch',
+        label: 'Auto-assign public IPv4',
+        help: 'New instances get a public address. An instance still needs a route to an internet gateway to use it.',
+      },
+    ],
+    Body: SubnetBody,
+    phase: 'skeleton',
+  },
+  {
+    id: NET.routeTable,
+    category: 'network',
+    label: 'Route table',
+    aliases: ['routes', 'routing', 'rtb', 'main route table'],
+    summary: 'Rules that send a subnet traffic to a gateway, NAT, peering or inside the VPC.',
+    icon: NET.routeTable,
+    container: false,
+    defaultSize: { width: 150, height: 80 },
+    defaultConfig: defaults.routeTable,
+    configSchema: schemas.routeTable,
+    settings: [
+      {
+        key: 'main',
+        kind: 'switch',
+        label: 'Main route table',
+        help: 'Subnets with no explicit association use the main table of their VPC.',
+      },
+    ],
+    phase: 'skeleton',
+  },
+  {
+    id: NET.igw,
+    category: 'network',
+    label: 'Internet gateway',
+    aliases: ['igw', 'internet access', 'gateway'],
+    summary: 'Connects a VPC to the internet. A route to it is what makes a subnet public.',
+    icon: NET.igw,
+    container: false,
+    defaultSize: { width: 150, height: 80 },
+    defaultConfig: defaults.igw,
+    configSchema: schemas.igw,
+    settings: [],
+    phase: 'skeleton',
+  },
+  {
+    id: NET.nat,
+    category: 'network',
+    label: 'NAT gateway',
+    aliases: ['nat', 'network address translation', 'outbound internet'],
+    summary: 'Lets private subnets reach the internet without being reachable from it.',
+    icon: NET.nat,
+    container: false,
+    defaultSize: { width: 150, height: 80 },
+    defaultConfig: defaults.nat,
+    configSchema: schemas.nat,
+    settings: [
+      {
+        key: 'mode',
+        kind: 'select',
+        label: 'Availability mode',
+        help: 'Zonal lives in one public subnet. Regional is a VPC-level gateway that serves every AZ.',
+        options: [
+          { value: 'zonal', label: 'Zonal (in a public subnet)' },
+          { value: 'regional', label: 'Regional (VPC level)' },
+        ],
+      },
+      {
+        key: 'elasticIp',
+        kind: 'switch',
+        label: 'Elastic IP',
+        help: 'A zonal public NAT gateway needs an Elastic IP address.',
+        visibleWhen: (config) => config.mode !== 'regional',
+      },
+    ],
+    phase: 'skeleton',
+  },
+  {
+    id: NET.sg,
+    category: 'network',
+    label: 'Security group',
+    aliases: ['sg', 'firewall', 'inbound rules', 'outbound rules'],
+    summary:
+      'A stateful firewall on a resource: allow rules only, by port and by source or destination.',
+    icon: NET.sg,
+    container: false,
+    defaultSize: { width: 150, height: 80 },
+    defaultConfig: defaults.sg,
+    configSchema: schemas.sg,
+    settings: [{ key: 'description', kind: 'text', label: 'Description' }],
+    phase: 'skeleton',
+  },
+  {
+    id: NET.endpoint,
+    category: 'network',
+    label: 'VPC endpoint',
+    aliases: ['privatelink', 'gateway endpoint', 'interface endpoint', 'private access'],
+    summary: 'Reaches an AWS service from the VPC without crossing the internet.',
+    icon: NET.endpoint,
+    container: false,
+    defaultSize: { width: 150, height: 80 },
+    defaultConfig: defaults.endpoint,
+    configSchema: schemas.endpoint,
+    settings: [
+      {
+        key: 'type',
+        kind: 'select',
+        label: 'Type',
+        help: 'Gateway: S3 and DynamoDB only, through route tables. Interface: any supported service, through a network interface in a subnet.',
+        options: [
+          { value: 'gateway', label: 'Gateway' },
+          { value: 'interface', label: 'Interface' },
+        ],
+      },
+      {
+        key: 'service',
+        kind: 'select',
+        label: 'Service',
+        help: 'Gateway endpoints exist only for S3 and DynamoDB.',
+        options: ENDPOINT_SERVICES.filter((s) =>
+          (GATEWAY_ENDPOINT_SERVICES as readonly string[]).includes(s.value),
+        ),
+        visibleWhen: (config) => config.type !== 'interface',
+      },
+      {
+        // Same key as above: only one of the two is visible at a time.
+        key: 'service',
+        kind: 'select',
+        label: 'Service',
+        options: ENDPOINT_SERVICES.map((s) => ({ ...s })),
+        visibleWhen: (config) => config.type === 'interface',
+      },
+      {
+        key: 'privateDns',
+        kind: 'switch',
+        label: 'Private DNS',
+        help: 'Needs DNS resolution and DNS hostnames on the VPC.',
+        visibleWhen: (config) => config.type === 'interface',
+      },
+    ],
+    phase: 'skeleton',
+  },
+  {
+    id: NET.peering,
+    category: 'network',
+    label: 'VPC peering',
+    aliases: ['peering connection', 'pcx', 'connect vpcs'],
+    summary:
+      'A private link between two VPCs with non-overlapping address ranges. It is never transitive.',
+    icon: NET.peering,
+    container: false,
+    defaultSize: { width: 150, height: 80 },
+    defaultConfig: defaults.peering,
+    configSchema: schemas.peering,
+    settings: [],
+    phase: 'skeleton',
+  },
+]
+
+export default components
