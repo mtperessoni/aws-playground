@@ -464,6 +464,86 @@ const cases: Case[] = [
   },
 ]
 
+/** The valid counterpart (close to the limit) of cases that declare no `ok` inline. */
+const okById: Record<string, (d: Design) => void> = {
+  'net.region.placement': (d) => void addNode(d, 'r2', 'region', null),
+  'net.az.placement': (d) => void addNode(d, 'az-x', 'az', 'vpc', { zone: 'b' }),
+  'net.vpc.placement': (d) => void addNode(d, 'v2', 'vpc', 'region', { cidr: '10.9.0.0/16' }),
+  'net.subnet.placement': (d) => void addNode(d, 's-x', 'subnet', 'az-a', { cidr: '10.0.50.0/24' }),
+  'net.subnet.cidr-in-vpc': (d) => setConfig(d, 'priv-a', { cidr: '10.0.255.0/24' }),
+  'net.igw.placement': (d) => {
+    addNode(d, 'vpc2', 'vpc', 'region', { cidr: '10.1.0.0/16' })
+    addNode(d, 'igw-x', 'internet-gateway', 'vpc2')
+  },
+  'net.igw.one-per-vpc': (d) => {
+    addNode(d, 'vpc2', 'vpc', 'region', { cidr: '10.1.0.0/16' })
+    addNode(d, 'igw-2', 'internet-gateway', 'vpc2')
+  },
+  'net.nat.placement': (d) =>
+    void addNode(d, 'nat-x', 'nat-gateway', 'pub-a', { mode: 'zonal', elasticIp: true }),
+  'net.nat.public-subnet': (d) =>
+    void addNode(d, 'nat-p', 'nat-gateway', 'pub-a', { mode: 'zonal', elasticIp: true }),
+  'net.nat.internet-gateway': (d) => removeNode(d, 'nat-a'),
+  'net.endpoint.placement': (d) => {
+    addNode(d, 'ep', 'vpc-endpoint', 'vpc', { type: 'gateway', service: 's3' })
+    addEdge(d, 'e-ep', 'ep', 'rt-private')
+  },
+  'net.endpoint.type-placement': (d) =>
+    void addNode(d, 'ep', 'vpc-endpoint', 'priv-a', { type: 'interface', service: 'sqs' }),
+  'net.peering.placement': (d) => void addNode(d, 'pcx', 'vpc-peering', 'region'),
+  'net.peering.vpcs': (d) => {
+    addNode(d, 'vpc2', 'vpc', 'region', { cidr: '10.1.0.0/16' })
+    addNode(d, 'pcx', 'vpc-peering', 'region')
+    for (const v of ['vpc', 'vpc2']) addEdge(d, `e-${v}`, 'pcx', v, 'peering')
+  },
+  'net.peering.duplicate': (d) => {
+    addNode(d, 'vpc2', 'vpc', 'region', { cidr: '10.1.0.0/16' })
+    addNode(d, 'pcx1', 'vpc-peering', 'region')
+    for (const v of ['vpc', 'vpc2']) addEdge(d, `e-${v}`, 'pcx1', v, 'peering')
+  },
+  'net.route-table.placement': (d) => void addNode(d, 'rt-x', 'route-table', 'vpc'),
+  'net.route-table.local-route': (d) =>
+    setConfig(d, 'rt-private', { routes: [{ destination: 'local', target: 'local' }] }),
+  'net.route.target': (d) =>
+    setConfig(d, 'rt-private', {
+      routes: [
+        { destination: 'local', target: 'local' },
+        { destination: '0.0.0.0/0', target: 'igw' },
+      ],
+    }),
+  'net.route.blackhole': (d) =>
+    setConfig(d, 'rt-private', {
+      routes: [
+        { destination: 'local', target: 'local' },
+        { destination: '10.9.0.0/16', target: 'nat-a' },
+      ],
+    }),
+  'net.association.subnet-route-table': (d) => {
+    addNode(d, 'sx', 'subnet', 'az-a', { cidr: '10.0.9.0/24' })
+    addEdge(d, 'e-sx', 'sx', 'rt-public')
+  },
+  'net.association.endpoint-route-table': (d) => {
+    addNode(d, 'ep', 'vpc-endpoint', 'vpc', { type: 'gateway', service: 'dynamodb' })
+    addEdge(d, 'e-ep', 'ep', 'rt-private')
+  },
+  'net.sg.placement': (d) => void addNode(d, 'sg-x', 'security-group', 'vpc'),
+  'net.sg.attachment': (d) => {
+    addNode(d, 'worker', 'ec2', 'priv-a')
+    addEdge(d, 'e-worker-sg', 'worker', 'sg-app', 'security-group')
+  },
+  'net.sg.same-vpc': (d) => {
+    addNode(d, 'sg-2', 'security-group', 'vpc')
+    addEdge(d, 'e-web-sg2', 'web', 'sg-2', 'security-group')
+  },
+  'net.sg.reference': (d) =>
+    setConfig(d, 'sg-app', {
+      inbound: [
+        { protocol: 'tcp', fromPort: 443, toPort: 443, securityGroupId: 'sg-alb' },
+        { protocol: 'tcp', fromPort: 80, toPort: 80, securityGroupId: 'sg-app' },
+      ],
+    }),
+}
+
 const hit = (d: Design, id: string, severity: Severity) =>
   evaluateDesign(d).some((f) => f.ruleId === id && f.severity === severity)
 const anyHit = (d: Design, id: string) => evaluateDesign(d).some((f) => f.ruleId === id)
@@ -476,8 +556,14 @@ describe('the base network is valid', () => {
 
 describe.each(cases.map((c, i) => ({ ...c, n: i })))('$req $id ($severity) #$n', (c) => {
   it('allows the valid case', () => {
-    const d = c.ok ? edit(baseNetwork(), c.ok) : baseNetwork()
+    const ok = c.ok ?? okById[c.id]
+    expect(ok, `${c.id} needs an allowed case`).toBeDefined()
+    const d = edit(baseNetwork(), ok as (d: Design) => void)
     expect(anyHit(d, c.id)).toBe(false)
+    // The "valid" change really changed something (it is not just the base network).
+    expect(JSON.stringify(d.nodes) + JSON.stringify(d.edges)).not.toBe(
+      JSON.stringify(baseNetwork().nodes) + JSON.stringify(baseNetwork().edges),
+    )
   })
 
   it(`${c.severity === 'block' ? 'refuses' : 'warns about'} the invalid case`, () => {
@@ -511,6 +597,8 @@ describe('every rule is covered and documented', () => {
     for (const c of cases) {
       const rule = rules.find((r) => r.id === c.id)
       expect(rule?.req, c.id).toBe(c.req)
+      // Only `net.peering.vpcs` overrides its default severity (unfinished peering: warn).
+      if (c.id !== 'net.peering.vpcs') expect(rule?.severity, c.id).toBe(c.severity)
     }
   })
 

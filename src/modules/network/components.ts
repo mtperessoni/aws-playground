@@ -1,5 +1,13 @@
 import type { ComponentDefinition } from '@/core/catalog/types'
-import { defaults, ENDPOINT_SERVICES, NET, REGION_OPTIONS, schemas, ZONE_OPTIONS } from './config'
+import {
+  defaults,
+  ENDPOINT_SERVICES,
+  GATEWAY_ENDPOINT_SERVICES,
+  NET,
+  REGION_OPTIONS,
+  schemas,
+  ZONE_OPTIONS,
+} from './config'
 import { SubnetBody } from './SubnetBody'
 
 /**
@@ -230,7 +238,19 @@ const components: ComponentDefinition[] = [
         key: 'service',
         kind: 'select',
         label: 'Service',
+        help: 'Gateway endpoints exist only for S3 and DynamoDB.',
+        options: ENDPOINT_SERVICES.filter((s) =>
+          (GATEWAY_ENDPOINT_SERVICES as readonly string[]).includes(s.value),
+        ),
+        visibleWhen: (config) => config.type !== 'interface',
+      },
+      {
+        // Same key as above: only one of the two is visible at a time.
+        key: 'service',
+        kind: 'select',
+        label: 'Service',
         options: ENDPOINT_SERVICES.map((s) => ({ ...s })),
+        visibleWhen: (config) => config.type === 'interface',
       },
       {
         key: 'privateDns',

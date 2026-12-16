@@ -327,14 +327,12 @@ const tableName = (l: Lookup, subnet: DesignNode) =>
   l.table ? label(l.table) : `the implicit main route table of ${label(subnet)}`
 
 function hasPublicAddress(node: DesignNode, subnet: DesignNode): boolean | undefined {
-  if (node.type === 'ec2')
-    return (
-      bool(node, 'associatePublicIp') ??
-      bool(node, 'publicIp') ??
-      bool(node, 'elasticIp') ??
-      bool(subnet, 'autoAssignPublicIp') ??
-      false
-    )
+  if (node.type === 'ec2') {
+    // An Elastic IP or an explicit public address always counts; otherwise the launch setting
+    // (the instance's own, else the subnet's auto-assign) decides.
+    if (bool(node, 'elasticIp') || bool(node, 'publicIp')) return true
+    return bool(node, 'associatePublicIp') ?? bool(subnet, 'autoAssignPublicIp') ?? false
+  }
   if (node.type === 'rds') return bool(node, 'publiclyAccessible') ?? false
   return undefined
 }
@@ -761,14 +759,16 @@ function internetToVpc(
     ),
   )
   const l = lookupTable(ctx, dst.subnet, dst.vpc)
-  if (!subnetRoutesToInternetGateway(ctx.design, dst.subnet.id)) {
+  // Replies go to a public address, so the best route for it must be the internet gateway: a
+  // default route to a NAT gateway with only a narrow internet gateway route is not enough.
+  if (bestRoute(l.routes, PROBE_IP)?.targetNode?.type !== NET.igw) {
     trace.add(
       noHop(
         l.tableId,
         routeVia(l),
         ex(
           'net.reach.private-subnet',
-          'route table: {{subnet}} is a private subnet (its route table {{table}} has no route to an internet gateway), so it is not reachable from the internet. A NAT gateway only serves outbound traffic.',
+          'route table: {{subnet}} is a private subnet (its route table {{table}} does not send internet traffic to an internet gateway), so it is not reachable from the internet. A NAT gateway only serves outbound traffic.',
           { subnet: label(dst.subnet), table: tableName(l, dst.subnet) },
         ),
       ),
@@ -811,60 +811,72 @@ function vpcToService(
   port: number | undefined,
 ): ReachResult {
   const service = dst.service ?? dst.node.type
-  const trace = new Trace()
-  trace.add(
-    okHop(
-      src.node.id,
-      undefined,
-      ex('net.reach.origin', 'The request starts at {{node}}.', { node: label(src.node) }),
-    ),
-  )
-  if (!sgCheck(ctx, trace, 'outbound', src.node, dst, port)) return trace.result()
   const l = lookupTable(ctx, src.subnet, src.vpc)
+  const start = (): Trace => {
+    const t = new Trace()
+    t.add(
+      okHop(
+        src.node.id,
+        undefined,
+        ex('net.reach.origin', 'The request starts at {{node}}.', { node: label(src.node) }),
+      ),
+    )
+    return t
+  }
+  const failures: ReachResult[] = []
 
   // 1. A gateway endpoint for this service associated with the subnet's route table.
-  const pl = l.routes.find((r) => r.destination === `pl:${service}`)
+  const pl = l.routes.find(
+    (r) => r.destination === `pl:${service}` && r.derived && r.targetNode?.type === NET.endpoint,
+  )
   if (pl?.targetNode) {
-    trace.add(
-      okHop(
-        l.tableId,
-        routeVia(l),
-        ex(
-          'net.reach.endpoint-route',
-          '{{table}} has the {{service}} endpoint route, so traffic for {{service}} stays inside AWS.',
-          { table: tableName(l, src.subnet), service },
+    const t1 = start()
+    if (sgCheck(ctx, t1, 'outbound', src.node, dst, port)) {
+      t1.add(
+        okHop(
+          l.tableId,
+          routeVia(l),
+          ex(
+            'net.reach.endpoint-route',
+            '{{table}} has the {{service}} endpoint route, so traffic for {{service}} stays inside AWS.',
+            { table: tableName(l, src.subnet), service },
+          ),
         ),
-      ),
-    )
-    trace.add(
-      okHop(
-        pl.targetNode.id,
-        { kind: 'endpoint', id: pl.targetNode.id },
-        ex(
-          'net.reach.endpoint-ok',
-          '{{endpoint}} carries the traffic to {{service}} without an internet gateway or NAT.',
-          { endpoint: label(pl.targetNode), service },
+      )
+      t1.add(
+        okHop(
+          pl.targetNode.id,
+          { kind: 'endpoint', id: pl.targetNode.id },
+          ex(
+            'net.reach.endpoint-ok',
+            '{{endpoint}} carries the traffic to {{service}} without an internet gateway or NAT.',
+            { endpoint: label(pl.targetNode), service },
+          ),
         ),
-      ),
-    )
-    return trace.result()
+      )
+      return t1.result()
+    }
+    failures.push(t1.result())
   }
-  // 2. An interface endpoint for this service in the VPC.
+
+  // 2. An interface endpoint for this service in the VPC, when private DNS points the service name at it.
+  const dnsOn =
+    bool(src.vpc, 'enableDnsSupport') !== false && bool(src.vpc, 'enableDnsHostnames') !== false
   const iface = ctx.index
     .nodesOfType(NET.endpoint)
     .find(
       (e) =>
         str(e, 'type') === 'interface' &&
         str(e, 'service') === service &&
+        bool(e, 'privateDns') !== false &&
+        dnsOn &&
         vpcOf(ctx.index, e.id)?.id === src.vpc.id,
     )
-  let endpointFailure: ReachResult | undefined
-  if (iface) {
-    const t2 = new Trace()
-    t2.hops = [...trace.hops]
-    const esub = subnetOf(ctx.index, iface.id)
-    if (esub) {
-      const target: Ep = { kind: 'vpc', node: iface, subnet: esub, vpc: src.vpc }
+  const esub = iface && subnetOf(ctx.index, iface.id)
+  if (iface && esub) {
+    const t2 = start()
+    const endpointEp: Ep = { kind: 'vpc', node: iface, subnet: esub, vpc: src.vpc }
+    if (sgCheck(ctx, t2, 'outbound', src.node, endpointEp, port)) {
       t2.add(
         okHop(
           l.tableId,
@@ -885,25 +897,14 @@ function vpcToService(
           ),
         ),
       )
-      if (
-        sgCheck(
-          ctx,
-          t2,
-          'inbound',
-          iface,
-          { kind: 'vpc', node: src.node, subnet: src.subnet, vpc: src.vpc },
-          port,
-        )
-      )
-        return t2.result()
-      void target
-      endpointFailure = t2.result()
+      if (sgCheck(ctx, t2, 'inbound', iface, src, port)) return t2.result()
     }
+    failures.push(t2.result())
   }
+
   // 3. The public service address through a NAT or internet gateway.
-  const t3 = new Trace()
-  t3.hops = [...trace.hops]
-  if (egressToInternet(ctx, t3, src)) {
+  const t3 = start()
+  if (sgCheck(ctx, t3, 'outbound', src.node, dst, port) && egressToInternet(ctx, t3, src)) {
     t3.add(
       okHop(
         dst.node.id,
@@ -915,7 +916,7 @@ function vpcToService(
     )
     return t3.result()
   }
-  return endpointFailure ?? t3.result()
+  return failures[0] ?? t3.result()
 }
 
 function serviceToVpc(

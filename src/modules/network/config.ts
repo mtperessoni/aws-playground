@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { DesignNode } from '@/core/design/schema'
-import type { JsonObject } from '@/core/json'
+import type { JsonObject, JsonValue } from '@/core/json'
+import { canonicalCidr } from './cidr'
 
 /**
  * The `config` shape of every network component. These keys are written into saved files and read
@@ -91,7 +92,7 @@ export interface SecurityGroupRule {
 }
 
 export type RouteEntry = {
-  /** A CIDR, or `local` (the VPC CIDR), or `pl:<service>` for an endpoint's prefix list. */
+  /** A CIDR, or `local` (the VPC CIDR). (`pl:<service>` prefix-list routes of gateway endpoints are derived, never stored.) */
   destination: string
   /** `local` or the node id of an internet gateway, NAT gateway, gateway endpoint or peering. */
   target: string
@@ -183,61 +184,117 @@ export function routesOf(node: DesignNode): RouteEntry[] {
   )
 }
 
+/** The well-formed routes with their position in the stored list (used as the stable part of finding keys). */
+export function indexedRoutes(node: DesignNode): { index: number; route: RouteEntry }[] {
+  return rawRoutes(node).flatMap((r, index) =>
+    isObject(r) && typeof r.destination === 'string' && typeof r.target === 'string'
+      ? [{ index, route: { destination: r.destination, target: r.target } }]
+      : [],
+  )
+}
+
+/** Why a stored security group rule is not valid, or `undefined` when it is (`net.sg.rule` reports it). */
+export function sgRuleProblem(raw: unknown): string | undefined {
+  if (!isObject(raw)) return 'it is not a rule'
+  const r = raw
+  if (r.protocol !== 'tcp' && r.protocol !== 'udp' && r.protocol !== 'icmp' && r.protocol !== 'all')
+    return 'the protocol must be tcp, udp, icmp or all'
+  if (r.protocol === 'tcp' || r.protocol === 'udp') {
+    const { fromPort, toPort } = r
+    if (
+      typeof fromPort !== 'number' ||
+      typeof toPort !== 'number' ||
+      !Number.isInteger(fromPort) ||
+      !Number.isInteger(toPort) ||
+      fromPort < 0 ||
+      toPort > 65535 ||
+      fromPort > toPort
+    )
+      return 'the port range must be whole numbers from 0 to 65535 with the first not above the last'
+  }
+  const hasCidr = typeof r.cidr === 'string' && r.cidr !== ''
+  const hasSg = typeof r.securityGroupId === 'string' && r.securityGroupId !== ''
+  if (hasCidr === hasSg)
+    return 'it needs either a CIDR block or a security group, not both and not neither'
+  if (hasCidr && !canonicalCidr(r.cidr as string)) return `"${r.cidr}" is not an IPv4 CIDR block`
+  return undefined
+}
+
+/** The stored list of rules, whatever it holds, so helpers keep malformed entries in place. */
+export function rawSgRules(node: DesignNode, direction: 'inbound' | 'outbound'): unknown[] {
+  const raw = node.config[direction]
+  return Array.isArray(raw) ? raw : []
+}
+
+/** The valid rules with their position in the stored list. Malformed rules are skipped (and refused by `net.sg.rule`). */
+export function indexedSgRules(
+  node: DesignNode,
+  direction: 'inbound' | 'outbound',
+): { index: number; rule: SecurityGroupRule }[] {
+  return rawSgRules(node, direction).flatMap((entry, index) => {
+    if (sgRuleProblem(entry) || !isObject(entry)) return []
+    const r = entry
+    return [
+      {
+        index,
+        rule: {
+          protocol: r.protocol as SecurityGroupRule['protocol'],
+          fromPort: typeof r.fromPort === 'number' ? r.fromPort : 0,
+          toPort: typeof r.toPort === 'number' ? r.toPort : 65535,
+          cidr: typeof r.cidr === 'string' && r.cidr ? r.cidr : undefined,
+          securityGroupId:
+            typeof r.securityGroupId === 'string' && r.securityGroupId
+              ? r.securityGroupId
+              : undefined,
+          description: typeof r.description === 'string' ? r.description : undefined,
+        },
+      },
+    ]
+  })
+}
+
+/** The valid rules of one direction. */
 export function sgRulesOf(
   node: DesignNode,
   direction: 'inbound' | 'outbound',
 ): SecurityGroupRule[] {
-  const raw = node.config[direction]
-  if (!Array.isArray(raw)) return []
-  return raw.flatMap((r): SecurityGroupRule[] => {
-    if (!isObject(r)) return []
-    const protocol = r.protocol
-    if (protocol !== 'tcp' && protocol !== 'udp' && protocol !== 'icmp' && protocol !== 'all')
-      return []
-    const fromPort = typeof r.fromPort === 'number' ? r.fromPort : 0
-    const toPort = typeof r.toPort === 'number' ? r.toPort : 65535
-    return [
-      {
-        protocol,
-        fromPort,
-        toPort,
-        cidr: typeof r.cidr === 'string' ? r.cidr : undefined,
-        securityGroupId: typeof r.securityGroupId === 'string' ? r.securityGroupId : undefined,
-        description: typeof r.description === 'string' ? r.description : undefined,
-      },
-    ]
-  })
+  return indexedSgRules(node, direction).map((x) => x.rule)
 }
 
 // ---- config patches the settings panel can hand to `proposeConfig` --------------------------
 
 /** Append a route; replaces an existing route with the same destination. */
 export function withRoute(node: DesignNode, route: RouteEntry): JsonObject {
-  const routes = routesOf(node).filter((r) => r.destination !== route.destination)
-  return { routes: [...routes, route] }
+  const kept = rawRoutes(node).filter((r) => !(isObject(r) && r.destination === route.destination))
+  return { routes: [...kept, { destination: route.destination, target: route.target }] }
 }
 
 /** Remove the route to `destination`. The local route is removed too when asked: the rule refuses it. */
 export function withoutRoute(node: DesignNode, destination: string): JsonObject {
-  return { routes: routesOf(node).filter((r) => r.destination !== destination) }
+  return { routes: rawRoutes(node).filter((r) => !(isObject(r) && r.destination === destination)) }
 }
 
+function rawRoutes(node: DesignNode): JsonValue[] {
+  const raw = node.config.routes
+  return Array.isArray(raw) ? raw : []
+}
+
+/** Append a rule. Existing entries (even malformed ones) stay where they are. */
 export function withSgRule(
   node: DesignNode,
   direction: 'inbound' | 'outbound',
   rule: SecurityGroupRule,
 ): JsonObject {
-  const rules = sgRulesOf(node, direction).map((r) => ({ ...r }) as JsonObject)
-  return { [direction]: [...rules, JSON.parse(JSON.stringify(rule)) as JsonObject] }
+  const existing = rawSgRules(node, direction) as JsonValue[]
+  return { [direction]: [...existing, JSON.parse(JSON.stringify(rule)) as JsonObject] }
 }
 
+/** Remove the rule at `index` in the stored list (the `index` of `indexedSgRules`). */
 export function withoutSgRule(
   node: DesignNode,
   direction: 'inbound' | 'outbound',
   index: number,
 ): JsonObject {
-  const rules = sgRulesOf(node, direction)
-    .filter((_, i) => i !== index)
-    .map((r) => JSON.parse(JSON.stringify(r)) as JsonObject)
-  return { [direction]: rules }
+  const kept = (rawSgRules(node, direction) as JsonValue[]).filter((_, i) => i !== index)
+  return { [direction]: kept }
 }

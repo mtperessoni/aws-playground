@@ -4,7 +4,7 @@ import type { Design } from '@/core/design/schema'
 import { evaluateDesign } from '@/core/rules/engine'
 import { canReach, isPublicSubnet } from './reachability'
 import { applySuggestion, suggestWiring } from './suggest'
-import { baseNetwork, edit, node, registerNetwork, setConfig } from './testkit'
+import { addEdge, addNode, baseNetwork, edit, node, registerNetwork } from './testkit'
 
 beforeEach(registerNetwork)
 
@@ -102,7 +102,6 @@ describe('suggestWiring (PRD-001 "suggest wiring")', () => {
     expect(s.nodes.map((n) => n.type)).toEqual([])
     expect(s.edges).toHaveLength(1)
     expect(s.edges[0]).toMatchObject({ source: 'priv-2', target: 'rt-private' })
-    expect(canReach(applySuggestion(d, s), 'priv-2', 'internet').reachable).toBe(false) // nothing runs there, but the wiring is right
     expect(isPublicSubnet(applySuggestion(d, s), 'priv-2')).toBe(false)
   })
 
@@ -118,13 +117,25 @@ describe('suggestWiring (PRD-001 "suggest wiring")', () => {
   })
 
   it('isolated closes a public subnet: a local-only route table and no public IPs', () => {
-    const d = edit(baseNetwork(), (x) => setConfig(x, 'pub-a', { autoAssignPublicIp: true }))
-    const s = suggestWiring(d, 'pub-a', { goal: 'isolated' })
-    expect(s.removeEdgeIds).toEqual(['e-pub'])
+    const d = edit(baseNetwork(), (x) => {
+      addNode(x, 'pub-2', 'subnet', 'az-a', { cidr: '10.0.6.0/24', autoAssignPublicIp: true })
+      addEdge(x, 'e-pub-2', 'pub-2', 'rt-public')
+    })
+    expect(isPublicSubnet(d, 'pub-2')).toBe(true)
+    const s = suggestWiring(d, 'pub-2', { goal: 'isolated' })
+    expect(s.removeEdgeIds).toEqual(['e-pub-2'])
     const after = applySuggestion(d, s)
-    expect(isPublicSubnet(after, 'pub-a')).toBe(false)
-    expect(canReach(after, 'clients', 'alb', { port: 443 }).reachable).toBe(false)
+    expect(isPublicSubnet(after, 'pub-2')).toBe(false)
+    expect(node(after, 'pub-2').config.autoAssignPublicIp).toBe(false)
+    expect(isPublicSubnet(after, 'pub-a')).toBe(true)
     expect(blocks(after)).toEqual([])
+  })
+
+  it('never rewires the subnet that hosts a NAT gateway away from the internet gateway', () => {
+    const s = suggestWiring(baseNetwork(), 'pub-a', { goal: 'isolated' })
+    expect(s.nodes).toEqual([])
+    expect(s.removeEdgeIds).toEqual([])
+    expect(s.summary.some((e) => e.key === 'net.suggest.keeps-nat-subnet')).toBe(true)
   })
 
   it('answers with an empty suggestion for something that is not in a VPC', () => {

@@ -16,10 +16,13 @@ import {
   bool,
   GATEWAY_ENDPOINT_SERVICES,
   INTERNET_COMPONENTS,
+  indexedRoutes,
+  indexedSgRules,
   LOCAL,
   NET,
+  rawSgRules,
   routesOf,
-  sgRulesOf,
+  sgRuleProblem,
   str,
 } from './config'
 import {
@@ -175,7 +178,7 @@ const vpcCidrValid = rule({
         return [
           {
             nodeIds: [n.id],
-            discriminator: 'syntax',
+            discriminator: 'cidr',
             what: ex(
               'net.vpc.cidr-size.syntax',
               '"{{cidr}}" is not an IPv4 CIDR block such as 10.0.0.0/16.',
@@ -191,7 +194,7 @@ const vpcCidrValid = rule({
         return [
           {
             nodeIds: [n.id],
-            discriminator: 'size',
+            discriminator: 'cidr',
             what: ex(
               'net.vpc.cidr-size.what',
               'A VPC CIDR of /{{prefix}} is outside the allowed /16 to /28.',
@@ -217,7 +220,9 @@ const vpcCidrReserved = rule({
   evaluate: ({ index }) =>
     index.nodesOfType(NET.vpc).flatMap((n): Violation[] => {
       const { cidr, text } = vpcCidrState(n)
-      const hit = cidr && reservedRangeHit(cidr)
+      // Only for a size AWS accepts: a /1 block overlaps every reserved range, and "too big" is the better message.
+      const hit =
+        cidr && cidr.prefix >= MIN_PREFIX && cidr.prefix <= MAX_PREFIX && reservedRangeHit(cidr)
       if (!hit) return []
       return [
         {
@@ -329,7 +334,7 @@ const subnetCidrSize = rule({
         return [
           {
             nodeIds: [n.id],
-            discriminator: 'syntax',
+            discriminator: 'cidr',
             what: ex(
               'net.subnet.cidr-size.syntax',
               '"{{cidr}}" is not an IPv4 CIDR block such as 10.0.1.0/24.',
@@ -342,7 +347,7 @@ const subnetCidrSize = rule({
         return [
           {
             nodeIds: [n.id],
-            discriminator: 'size',
+            discriminator: 'cidr',
             what: ex(
               'net.subnet.cidr-size.what',
               'A subnet CIDR of /{{prefix}} is outside the allowed /16 to /28.',
@@ -1111,16 +1116,11 @@ const routeDestination = rule({
   lesson: lesson('route-table', 'common-mistakes'),
   evaluate: ({ index }) =>
     index.nodesOfType(NET.routeTable).flatMap((t) =>
-      routesOf(t)
-        .filter(
-          (r) =>
-            r.destination !== LOCAL &&
-            !r.destination.startsWith('pl:') &&
-            !parseCidr(r.destination),
-        )
-        .map((r) => ({
+      indexedRoutes(t)
+        .filter(({ route: r }) => r.destination !== LOCAL && !parseCidr(r.destination))
+        .map(({ route: r, index: i }) => ({
           nodeIds: [t.id],
-          discriminator: r.destination,
+          discriminator: `route:${i}`,
           what: ex(
             'net.route.destination.what',
             'Route destination "{{destination}}" in {{table}} is not an IPv4 CIDR block.',
@@ -1144,7 +1144,7 @@ const routeTarget = rule({
   evaluate: ({ design, index }) =>
     index.nodesOfType(NET.routeTable).flatMap((t) => {
       const vpc = vpcOf(index, t.id)
-      return routesOf(t).flatMap((r): Violation[] => {
+      return indexedRoutes(t).flatMap(({ route: r, index: i }): Violation[] => {
         const target = r.target === LOCAL ? undefined : index.node(r.target)
         if (!target) return []
         const why = ex(
@@ -1155,7 +1155,7 @@ const routeTarget = rule({
           return [
             {
               nodeIds: [t.id, target.id],
-              discriminator: r.destination,
+              discriminator: `route:${i}`,
               what: ex(
                 'net.route.target.type',
                 '{{table}} routes {{destination}} to {{target}}, a {{type}}, which is not a route target.',
@@ -1179,7 +1179,7 @@ const routeTarget = rule({
           return [
             {
               nodeIds: [t.id, target.id],
-              discriminator: r.destination,
+              discriminator: `route:${i}`,
               what: ex(
                 'net.route.target.vpc',
                 '{{table}} routes {{destination}} to {{target}}, which does not belong to the same VPC.',
@@ -1202,11 +1202,11 @@ const routeBlackhole = rule({
   lesson: lesson('route-table', 'common-mistakes'),
   evaluate: ({ index }) =>
     index.nodesOfType(NET.routeTable).flatMap((t) =>
-      routesOf(t)
-        .filter((r) => r.target !== LOCAL && !index.node(r.target))
-        .map((r) => ({
+      indexedRoutes(t)
+        .filter(({ route: r }) => r.target !== LOCAL && !index.node(r.target))
+        .map(({ route: r, index: i }) => ({
           nodeIds: [t.id],
-          discriminator: r.destination,
+          discriminator: `route:${i}`,
           what: ex(
             'net.route.blackhole.what',
             'The route to {{destination}} in {{table}} points at a target that is gone (a blackhole).',
@@ -1344,32 +1344,6 @@ const sgPlacement = rule({
   ),
 })
 
-function sgRuleProblem(raw: unknown): string | undefined {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return 'it is not a rule'
-  const r = raw as Record<string, unknown>
-  if (r.protocol !== 'tcp' && r.protocol !== 'udp' && r.protocol !== 'icmp' && r.protocol !== 'all')
-    return 'the protocol must be tcp, udp, icmp or all'
-  if (r.protocol === 'tcp' || r.protocol === 'udp') {
-    const { fromPort, toPort } = r
-    if (
-      typeof fromPort !== 'number' ||
-      typeof toPort !== 'number' ||
-      !Number.isInteger(fromPort) ||
-      !Number.isInteger(toPort) ||
-      fromPort < 0 ||
-      toPort > 65535 ||
-      fromPort > toPort
-    )
-      return 'the port range must be whole numbers from 0 to 65535 with the first not above the last'
-  }
-  const hasCidr = typeof r.cidr === 'string' && r.cidr !== ''
-  const hasSg = typeof r.securityGroupId === 'string' && r.securityGroupId !== ''
-  if (hasCidr === hasSg)
-    return 'it needs either a CIDR block or a security group, not both and not neither'
-  if (hasCidr && !parseCidr(r.cidr as string)) return `"${r.cidr}" is not an IPv4 CIDR block`
-  return undefined
-}
-
 const sgRuleShape = rule({
   id: 'net.sg.rule',
   title: 'A security group rule names a protocol, ports and a source or destination',
@@ -1380,15 +1354,13 @@ const sgRuleShape = rule({
   evaluate: ({ index }) =>
     index.nodesOfType(NET.sg).flatMap((n) =>
       (['inbound', 'outbound'] as const).flatMap((direction) => {
-        const raw = n.config[direction]
-        if (!Array.isArray(raw)) return []
-        return raw.flatMap((entry): Violation[] => {
+        return rawSgRules(n, direction).flatMap((entry, i): Violation[] => {
           const problem = sgRuleProblem(entry)
           if (!problem) return []
           return [
             {
               nodeIds: [n.id],
-              discriminator: `${direction}:${JSON.stringify(entry)}`,
+              discriminator: `${direction}:${i}`,
               what: ex(
                 'net.sg.rule.what',
                 'A {{direction}} rule of {{sg}} is not valid: {{problem}}.',
@@ -1488,7 +1460,7 @@ const sgReference = rule({
   evaluate: ({ design, index }) =>
     index.nodesOfType(NET.sg).flatMap((sg) =>
       (['inbound', 'outbound'] as const).flatMap((direction) =>
-        sgRulesOf(sg, direction).flatMap((r): Violation[] => {
+        indexedSgRules(sg, direction).flatMap(({ rule: r, index: i }): Violation[] => {
           if (!r.securityGroupId) return []
           const ref = index.node(r.securityGroupId)
           const why = ex(
@@ -1499,7 +1471,7 @@ const sgReference = rule({
             return [
               {
                 nodeIds: [sg.id],
-                discriminator: `${direction}:${r.securityGroupId}`,
+                discriminator: `${direction}:${i}`,
                 what: ex(
                   'net.sg.reference.missing',
                   'A {{direction}} rule of {{sg}} refers to a security group that does not exist.',
@@ -1521,7 +1493,7 @@ const sgReference = rule({
           return [
             {
               nodeIds: [sg.id, ref.id],
-              discriminator: `${direction}:${ref.id}`,
+              discriminator: `${direction}:${i}`,
               what: ex(
                 'net.sg.reference.vpc',
                 'A {{direction}} rule of {{sg}} refers to {{ref}} in VPC {{vpc}}, which is not peered with its VPC.',
@@ -1544,7 +1516,7 @@ const sgOpenAdmin = rule({
   lesson: lesson('security-group', 'common-mistakes'),
   evaluate: ({ index }) =>
     index.nodesOfType(NET.sg).flatMap((sg) =>
-      sgRulesOf(sg, 'inbound').flatMap((r): Violation[] => {
+      indexedSgRules(sg, 'inbound').flatMap(({ rule: r, index: i }): Violation[] => {
         const cidr = r.cidr ? parseCidr(r.cidr) : null
         if (cidr?.prefix !== 0) return []
         const covers = (port: number) =>
@@ -1554,7 +1526,7 @@ const sgOpenAdmin = rule({
         return [
           {
             nodeIds: [sg.id],
-            discriminator: `port:${port}:${r.protocol}`,
+            discriminator: `inbound:${i}`,
             what: ex(
               'net.sg.open-admin.what',
               '{{sg}} lets anyone on the internet reach port {{port}}.',

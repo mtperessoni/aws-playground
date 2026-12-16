@@ -26,7 +26,7 @@ Part A is the engine every module uses (`src/core/rules`, `src/core/reachability
 The key is how "what did this change add?" is answered, so:
 
 - Put **ids** in `nodeIds`/`edgeIds`, never names, CIDRs or list positions: editing a CIDR must not turn an existing finding into a "new" one.
-- When one rule can fire twice on the same nodes for different reasons, set a `discriminator` that names the reason (`syntax` vs `size`, a route destination, a security group rule's content), not a counter.
+- When one rule can fire twice on the same nodes for different reasons, set a `discriminator` that names the *slot*, not the content: a list position (`route:2`, `inbound:0`), or one constant per check. A key that contains what the learner is typing (a CIDR, a destination, a rule body) makes every keystroke on an already invalid value look like a new violation, and `evaluateChange` would refuse it.
 - The text of `what` and `why` is not part of the key; it may mention values freely.
 
 ## A3. `evaluateDesign` and `evaluateChange`
@@ -113,7 +113,7 @@ Config keys are read by simulation, templates and Terraform. Add keys, never ren
 
 `routes: { destination: string, target: string }[]`.
 
-- `destination`: an IPv4 CIDR, or `local` (the VPC CIDR), or `pl:<service>` (the prefix list of a gateway endpoint; derived, never stored).
+- `destination`: an IPv4 CIDR, or `local` (the VPC CIDR). The prefix-list route of a gateway endpoint (`pl:<service>`) is derived from the endpoint association, never stored; a stored `pl:` destination is refused.
 - `target`: `local`, or the **node id** of an internet gateway, NAT gateway or peering connection of the same VPC.
 - A new route table starts with `[{ destination: 'local', target: 'local' }]`. The local route is part of the config so that deleting it is a visible, refusable change (`net.route-table.local-route`).
 - `effectiveRoutes(design, table, vpc)` (module `model.ts`) returns what a table really does: the local route resolved to the VPC CIDR, the stored routes, and one route per gateway endpoint associated with the table. Use it instead of reading `routes` when you need behaviour.
@@ -215,11 +215,17 @@ The trace is hop by hop, stops at the first blocking hop and says why with an `E
 
 Addresses are not drawn, so a node stands for its subnet: a CIDR rule matches when it covers the whole subnet, a group reference matches when the other node has that group attached, and the internet is the probe address 8.8.8.8. Without a port the check is "any port"; with a traffic edge from the source to the destination the edge's `config.port` is used; AWS services default to 443. Security groups are stateful, so only the request direction is checked, except VPC peering where the return route is a routing fact. Network ACLs are not modelled (PRD non-goal).
 
-Public address rule: an `ec2` node has one when `associatePublicIp`, `publicIp` or `elasticIp` is true in its config, else when the subnet's `autoAssignPublicIp` is true; an `rds` node when `publiclyAccessible`. Other node types are not checked.
+Public address rule: an `ec2` node has one when `elasticIp` or `publicIp` is true, else by `associatePublicIp` (the launch setting), else by the subnet's `autoAssignPublicIp`; an `rds` node when `publiclyAccessible`. Other node types are not checked. From the internet inbound, the destination subnet's best route for a public address must be the internet gateway (a narrow internet gateway route beside a NAT default route does not make replies leave the right way). An interface endpoint captures the service name only with `privateDns` on and both VPC DNS switches on.
 
 ## B7. Suggest wiring (`suggest.ts`)
 
 `suggestWiring(design, vpcOrSubnetId, { goal })` with goal `public` (internet gateway route plus public IPs), `private-egress` (route to a NAT gateway: an existing one of the same zone, else a regional one) or `isolated` (local route only). It returns `{ nodes, edges, removeEdgeIds, patches, summary }` as data. `applySuggestion(design, suggestion)` returns the new design; the canvas commits it as one `commit()` so it is one undo step. It reuses a route table that already has the wanted routes, replaces a subnet's old association, and creates one security group (HTTPS from anywhere for `public`, from the VPC CIDR otherwise) for workloads that have none. New nodes get a tidy default position in their VPC; the canvas may run `autoLayout`. Applying a suggestion twice is a no-op.
+
+When asked about a whole VPC, `private-egress` leaves public subnets alone, and no non-public goal rewires a subnet that hosts a NAT gateway (it would cut the gateway off from the internet gateway). Gateway endpoints get no security group.
+
+## B7b. Config for a dropped component (`placement.ts`)
+
+The palette drops a component with its `defaultConfig`, which cannot know what is already in the VPC. `suggestedConfig(design, type, parentId)` returns the config the canvas should pass in `PlacementProposal.config`: the first free /24 (or smaller) of the VPC for a `subnet` (a default `10.0.1.0/24` would overlap the first subnet and refuse the second drop), the next free zone for an `az`, the next free `10.x.0.0/16` for a `vpc`; `{}` for everything else.
 
 ## B8. "Try it" examples (`examples.ts`)
 
@@ -255,3 +261,4 @@ One minimal design per component, built with `designBuilder`; a test asserts eac
 | 3 | Which config key marks an EC2 instance as having a public address? | `associatePublicIp`, `publicIp` or `elasticIp`, else the subnet's `autoAssignPublicIp` |
 | 4 | Do other modules' resources (ALB, EC2, RDS) attach security groups with edges? | Yes, any edge to a `security-group` node, or `config.securityGroupIds` |
 | 5 | AZ inside the VPC (PRD-001) or inside the Region? | Inside the VPC |
+| 6 | The core contract says a public subnet routes `0.0.0.0/0` to an internet gateway; PRD-002.5 and AWS say any route to one | Any route (`isPublicSubnet`); the core doc comment needs the same wording |

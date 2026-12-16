@@ -56,6 +56,10 @@ const step = (key: string, fallback: string, params?: Explanation['params']): Ex
 /** Nodes of these types are infrastructure, not workloads that need a security group. */
 const NOT_WORKLOAD: readonly string[] = NETWORK_IDS.filter((id) => id !== NET.endpoint)
 
+/** Interface endpoints have a network interface and take a security group; gateway endpoints do not. */
+const takesSecurityGroup = (n: DesignNode) =>
+  !NOT_WORKLOAD.includes(n.type) && (n.type !== NET.endpoint || str(n, 'type') === 'interface')
+
 export function suggestWiring(
   design: Design,
   targetId: string,
@@ -179,6 +183,26 @@ export function suggestWiring(
 
   const needsSg = new Map<string, DesignNode>()
   for (const subnet of subnets) {
+    // A subnet that hosts a NAT gateway is the way out for the others: rewiring it for a
+    // non-public goal would cut the NAT gateway off from the internet gateway.
+    const hostsNat = index.children(subnet.id).some((n) => n.type === NET.nat)
+    if (goal !== 'public' && hostsNat) {
+      out.summary.push(
+        step(
+          'net.suggest.keeps-nat-subnet',
+          'Keep {{subnet}} as it is: it hosts a NAT gateway, which needs the route to the internet gateway.',
+          { subnet: subnet.name || 'subnet' },
+        ),
+      )
+      continue
+    }
+    // Asked about a whole VPC, a public subnet already has its way out.
+    if (
+      goal === 'private-egress' &&
+      target.type === NET.vpc &&
+      subnetRoutesToInternetGateway(design, subnet.id)
+    )
+      continue
     const current = routeTableOf(design, subnet.id)
     const isPublic = subnetRoutesToInternetGateway(design, subnet.id)
     let routes: RouteEntry[] = []
@@ -223,7 +247,7 @@ export function suggestWiring(
       )
     }
     for (const child of index.children(subnet.id)) {
-      if (NOT_WORKLOAD.includes(child.type)) continue
+      if (!takesSecurityGroup(child)) continue
       if (securityGroupsOf(design, child.id).length === 0) needsSg.set(child.id, child)
     }
   }
