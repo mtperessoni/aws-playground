@@ -9,7 +9,7 @@ discoverSimModels()
 export * from './analyze'
 export { createSimClient, type SimClient } from './client'
 export { describeNode, type NodeModelInfo } from './describe'
-export { runSimulation, SimulationRefused, Simulator } from './engine'
+export { runSimulation, SimulationCancelled, SimulationRefused, Simulator } from './engine'
 export {
   type EdgeFrame,
   type Frame,
@@ -40,4 +40,5 @@ export {
 } from './profile'
 export { clearSimModels, getSimModel, listSimModels, registerSimModel } from './registry'
 export { type CheckOptions, checkRunnable } from './runnable'
+export { bucketSize, downsample, downsampleResult, type Reduce } from './sample'
 export * from './types'

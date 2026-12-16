@@ -27,6 +27,10 @@ export interface FunctionParams {
   scaleWindowS: number
   /** Platform time added to every invocation, ms. */
   overheadMs: number
+  /** Environments kept initialised (they serve at once, without waiting for the scaling rate). */
+  provisionedConcurrency: number
+  /** The function's own timeout: a run longer than this fails, ms. */
+  timeoutMs: number
   constants: ConstantUse[]
 }
 
@@ -35,7 +39,9 @@ export const LAMBDA_MB_PER_VCPU = 1769
 
 /** Reads a function's settings from a node's config (keys in TRD-004 section 6). */
 export function lambdaParams(config: JsonObject): FunctionParams {
-  const memoryMB = num(config, 'memoryMB', 128)
+  const memoryMB = num(config, 'memoryMb', num(config, 'memoryMB', 128))
+  const timeoutS = num(config, 'timeoutSeconds', 900)
+  const provisioned = Math.max(0, Math.floor(num(config, 'provisionedConcurrency', 0)))
   const accountConcurrency = num(config, 'accountConcurrency', 1000)
   const reserved =
     typeof config.reservedConcurrency === 'number' ? config.reservedConcurrency : undefined
@@ -49,6 +55,8 @@ export function lambdaParams(config: JsonObject): FunctionParams {
     scaleStep: 1000,
     scaleWindowS: 10,
     overheadMs,
+    provisionedConcurrency: provisioned,
+    timeoutMs: timeoutS * 1000,
     constants: [
       citeSetting(
         'lambda.concurrency',
@@ -116,7 +124,7 @@ export class FunctionPool {
     this.params = params
     this.allowedBase = Math.min(
       params.reservedConcurrency ?? params.accountConcurrency,
-      params.scaleStep,
+      Math.max(params.scaleStep, params.provisionedConcurrency),
     )
   }
 
@@ -127,6 +135,13 @@ export class FunctionPool {
   limits(): Record<string, LimitInfo> {
     const p = this.params
     return {
+      'lambda-timeout': limit(
+        'lambda-timeout',
+        'Lambda function timeout',
+        'duration',
+        'A run takes longer than the function timeout, so Lambda stops it and the request fails.',
+        'A function has a maximum run time you set (default 3 s in the console); work that needs longer than that, at this memory size, never finishes.',
+      ),
       'lambda-rps': limit(
         'lambda-rps',
         'Lambda request rate limit',
@@ -160,6 +175,19 @@ export class FunctionPool {
     const speed = Math.min(1, p.memoryMB / LAMBDA_MB_PER_VCPU)
     const durMs = i.work.cpuMs / Math.max(speed, 1e-6) + p.overheadMs
     const durS = durMs / 1000
+    if (durMs > p.timeoutMs) {
+      // Every invocation runs into the function's own timeout.
+      return {
+        served: 0,
+        errors:
+          i.arrival > 0 ? [{ cause: 'timeout', rate: i.arrival, limit: 'lambda-timeout' }] : [],
+        queue: 0,
+        latency: fixedLatency(p.timeoutMs),
+        utilisation: 0,
+        load: 0,
+        capacity: 0,
+      }
+    }
     // Scaling starts when demand passes what is running, not when the run starts.
     const demand = i.arrival * durS
     const allowed =

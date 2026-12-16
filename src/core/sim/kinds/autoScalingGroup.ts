@@ -62,8 +62,18 @@ export function asgParams(config: JsonObject, ctx: ModelContext): AsgParams {
   const desired = Math.min(max, Math.max(min, Math.floor(num(config, 'desiredCapacity', min))))
   const lbRef = ctx.upstream.find((u) => u.role === 'loadBalancer')
   const lbConfig = lbRef ? ctx.index.node(lbRef.nodeId)?.config : undefined
-  const targetCpu = num(config, 'targetCpu', 0)
-  const targetRps = num(config, 'targetRequestsPerInstance', 0)
+  // Real keys: `scalingMetric` (none | cpu | requests-per-target) with `targetValue` (percent or
+  // requests per instance); the short `targetCpu` / `targetRequestsPerInstance` also work.
+  const metric = config.scalingMetric
+  const value = num(config, 'targetValue', 0)
+  const targetCpu =
+    metric === 'cpu' ? value : metric === undefined ? num(config, 'targetCpu', 0) : 0
+  const targetRps =
+    metric === 'requests-per-target'
+      ? value
+      : metric === undefined
+        ? num(config, 'targetRequestsPerInstance', 0)
+        : 0
   const policy: ScalingPolicy | undefined =
     targetCpu > 0
       ? { metric: 'cpu', target: targetCpu / 100 }

@@ -303,6 +303,10 @@ export class LoadBalancer {
 
 export interface LoadBalancerModelOptions {
   type: string
+  /** False for a Network Load Balancer: it does not time requests out, the client's timeout applies. */
+  declaresTimeout?: boolean
+  /** The listener port, for the security-group check of the edges into the balancer. */
+  listenPort?: SimModel['listenPort']
   params: (ctx: ModelContext) => LoadBalancerParams
   internetEntry?: (ctx: ModelContext) => EntryVerdict
 }
@@ -312,6 +316,7 @@ export function loadBalancerModel(opts: LoadBalancerModelOptions): SimModel {
     type: opts.type,
     role: 'loadBalancer',
     internetEntry: opts.internetEntry,
+    listenPort: opts.listenPort,
     create(ctx): ModelInstance {
       const lb = new LoadBalancer(
         opts.params(ctx),
@@ -319,7 +324,7 @@ export function loadBalancerModel(opts: LoadBalancerModelOptions): SimModel {
       )
       return {
         metricLabel: 'request rate',
-        timeoutMs: lb.params.idleTimeoutS * 1000,
+        timeoutMs: opts.declaresTimeout === false ? undefined : lb.params.idleTimeoutS * 1000,
         constants: () => lb.constants(),
         limits: () => lb.limits(),
         step: (i) => lb.step(i),

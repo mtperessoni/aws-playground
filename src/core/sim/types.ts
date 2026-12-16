@@ -246,6 +246,11 @@ export interface SimModel {
    * load balancer, API Gateway, an instance with a public IP in a public subnet).
    */
   internetEntry?(ctx: ModelContext): EntryVerdict
+  /**
+   * The port traffic arrives on (an ALB listener, a database engine port), so the security-group
+   * check of the network module asks about that port. An edge's own `config.port` wins.
+   */
+  listenPort?(ctx: ModelContext): number | undefined
 }
 
 export type NodeState = 'healthy' | 'warm' | 'saturated' | 'down'
@@ -337,6 +342,10 @@ export interface SimulationOptions {
   noise?: 'poisson' | 'none'
   /** Use these models instead of the registered ones (tests, comparisons). */
   models?: readonly SimModel[]
+  /** Called about every 2 % of the run with the ticks done and the total (not part of the result). */
+  onProgress?: (done: number, total: number) => void
+  /** Abort the run: it throws `SimulationCancelled` at the next check. */
+  signal?: AbortSignal
 }
 
 export interface RunProblem {

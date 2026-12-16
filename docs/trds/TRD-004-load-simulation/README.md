@@ -116,22 +116,25 @@ interface ModelInstance { step(input): StepOutput; constants(): ConstantUse[]; l
 
 `create` runs once per node at the start of a run and keeps its own state; `step({ t, dt, arrival, budgetMs, work, rng, probe })` returns what the node served, its errors (each with the `limit` that caused it), queue, latency, utilisation and optional instance counts, quota samples and metrics. `limits()` is what the first-failure report and the hover quote. A module's `src/modules/<m>/sim.ts` default-exports `SimModel[]`, built with the kinds in `core/sim/kinds`:
 
-| Component id (PRD-003 and others) | Kind and params function | Config keys read (all optional; defaults in parentheses) |
+| Component id | Kind (wired in `src/modules/services/sim.ts`) | Real config keys read (defaults in parentheses) |
 |---|---|---|
 | `clients` | `sourceModel` | `clientTimeoutS` (30), `rttMs` (0) |
-| `ec2` | `serverPoolModel(instanceParams(config))` + `publicInstanceEntry` | `instanceType` (`t3.micro`), `instances` (1), `cpuMode` (`unlimited` or `standard`), `initialCredits` (0 unlimited, 30 standard), `baseLatencyMs` (1), `publicIp` (entry check) |
-| `auto-scaling-group` | `autoScalingGroupModel(asgParams(config, ctx))` | `instanceType`, `cpuMode`, `minSize` (1), `maxSize` (max(min,3)), `desiredCapacity` (min), `targetCpu` (percent; `0`/absent = no policy), `targetRequestsPerInstance`, `launchSeconds` (20), `bootSeconds` (30), `warmupSeconds` (300), `healthCheckIntervalSeconds` (30), `metricPeriodSeconds` (60), `scaleOutPeriods` (3), `scaleInPeriods` (15) |
-| `alb`, `nlb` | `loadBalancerModel(loadBalancerParams(config))` + `internetFacingEntry` | `scheme` (`internet-facing` or `internal`), `idleTimeoutSeconds` (60), `crossZone` (true), `healthCheckIntervalSeconds` (30), `healthCheckTimeoutSeconds` (5), `unhealthyThreshold` (2), `healthyThreshold` (5), `capacityRps` (assumed 2,000,000); targets are the traffic edges out of the node; zone comes from an `az` ancestor or an `az` config key |
-| `api-gateway` | `rateLimitModel({ params: () => apiGatewayParams() })` + `alwaysEntry` | none (account defaults); `apiGatewayParams({ ratePerS, burst, timeoutMs })` to override |
-| `lambda` | `functionPoolModel(lambdaParams(config))` | `memoryMB` (128), `reservedConcurrency`, `accountConcurrency` (1000) |
-| `rds` | `databaseModel(rdsParams(config))` | `instanceClass` (`db.t3.micro`), `engine` (`mysql`, `mariadb`, `postgres`), `maxConnections` (formula) |
-| `dynamodb` | `partitionedStoreModel(dynamoParams(config))` | `partitions` (10), `hotKeyShare` (1/partitions), `consistentReads` (false) |
-| `elasticache` | `cacheModel(cacheParams(config))` | `nodes` (1), `opsPerNode` (100,000), `hitRatio` (profile's `cacheHitRatio`) |
-| `sqs` | `queueModel(sqsParams(config))` | `fifo` (false) |
-| `cloudfront` | `cdnModel(cdnParams(config))` + `alwaysEntry` | `capacityRps` (250,000), `hitRatio` (profile's) |
-| `route53`, `internet-gateway`, `nat-gateway`, `s3`, ... | `passThroughModel({ type, role, latencyMs, capacityRps })` | whatever the module's function reads |
+| `ec2` | `serverPoolModel` | `instanceType` (`t3.micro`, specs from `instanceTypes.ts`), `associatePublicIp` (entry check, with the subnet's `isPublicSubnet`); optional `cpuMode`, `initialCredits`, `baseLatencyMs` |
+| `auto-scaling-group` | `autoScalingGroupModel` | `instanceType`, `minSize`, `maxSize`, `desiredCapacity`, `scalingMetric` (`none`/`cpu`/`requests-per-target`) with `targetValue` (percent, or requests per instance), `associatePublicIp`, `subnetIds`; optional `launchSeconds` (20), `bootSeconds` (30), `warmupSeconds` (300), `metricPeriodSeconds` (60), `scaleOutPeriods` (3), `scaleInPeriods` (15), `healthCheckIntervalSeconds` (the fronting load balancer's, else 30) |
+| `alb` | `loadBalancerModel` | `scheme`, `idleTimeoutSeconds` (entry timeout), `listenerPort` (the port the security-group check asks about); optional `crossZone` (true), `healthCheck*`, `unhealthyThreshold`, `healthyThreshold`, `capacityRps` (assumed 2,000,000) |
+| `nlb` | `loadBalancerModel`, no timeout declared | `scheme`, `listenerPort`, `crossZone` (false) |
+| `lambda` | `functionPoolModel` | `memoryMb` (128), `timeoutSeconds` (a longer run fails), `provisionedConcurrency`; optional `reservedConcurrency`, `accountConcurrency` (1000) |
+| `rds` | `databaseModel` | `engine` (port 5432 or 3306 for the security-group check), `instanceClass`; optional `maxConnections` |
+| `elasticache` | `cacheModel` | `nodeCount`, `engine` (port); optional `opsPerNode` (assumed 100,000), `hitRatio` (the profile's) |
+| `dynamodb` | `partitionedStoreModel` | `billingMode` (`on-demand`: 40,000 units per table; `provisioned`: `readCapacityUnits`, `writeCapacityUnits`); optional `partitions`, `hotKeyShare`, `consistentReads` |
+| `s3` | `partitionedStoreModel` (requests) | optional `prefixes` (assumed 100), `hotKeyShare`; 11,000 GET and 3,500 PUT per second per partitioned prefix |
+| `sqs` | `queueModel` | `queueType` (`fifo`: 300 messages per second) |
+| `api-gateway` | `rateLimitModel` | `throttleRateLimit`, `throttleBurstLimit` (capped at the account quota 10,000 and 5,000) |
+| `cloudfront` | `cdnModel` | optional `capacityRps` (250,000), `hitRatio` (the profile's); an `edge` role: its origin is one hop whatever it is |
+| `route53` | `passThroughModel`, role `edge` | none |
+| `internet-gateway`, `nat-gateway`, ... | no model: these are not traffic edges (the network module judges routes through `canReach`) | |
 
-Edges: `config.callsPerRequest` overrides the engine's call count; the node `config.az` names the zone when there is no `az` container.
+Edges: `config.callsPerRequest` overrides the engine's call count; `config.port` is the port the security-group check asks about (else the target's listener port); the node `config.az` names the zone when there is no `az` container.
 
 ## 7. Extension points
 
@@ -140,11 +143,18 @@ Edges: `config.callsPerRequest` overrides the engine's call count; the node `con
 - **New kinds.** A model is a class with `step()` plus a thin `SimModel` factory; add the file under `kinds/`, export it from `kinds/index.ts`, and list its config keys in the table above.
 - **Failure injection (planned).** Models are pure functions of the tick and their state, so an injected fault is a new input in `StepInput` (an `unhealthy` flag per node) rather than a new engine.
 
-## 8. Tests
+## 8. Round 2: real components, UI API
+
+- `src/modules/services/sim.ts` wires all 13 services; the instance table is `instanceTypes.ts` through `registerInstanceSpecs` (network bandwidth is then cited, the burstable baseline still comes from the engine's table).
+- Path enforcement uses the network module's `canReach`. The engine gives each edge the port of its target (`SimModel.listenPort`) when no port is drawn, so "the security group does not allow 443" is found. A blocked hop's note is rendered (`{{params}}` filled) and named by its `via.kind` (security group, route table, endpoint, peering, gateway).
+- A CDN or DNS node (`edge` role) treats everything it points at as an origin, one hop, whatever the target's role.
+- UI API additions: `options.onProgress(done, total)` and `options.signal` on `runSimulation` and `createSimClient().run` (a worker run is cancelled by terminating the worker; the next run starts a fresh one; the in-thread run yields to the event loop every ~2 %), `SimulationCancelled`, and `downsample` / `downsampleResult(result, maxPoints)` (peaks keep their maximum, rates their mean) for charting a 100 ms tick run. A full-resolution result stays small: series are per tick, never per request.
+
+## 9. Tests
 
 `core/sim/__tests__`: `queueing` (formulas against the textbook sum and an event-driven M/M/c; engine against Erlang C and Little's law at ρ ≤ 0.9; REQ-004.5), `golden` (the three PRD scenarios), `kinds` (REQ-004.4, .6, .7, .8, .15, .17, .18, .19, .20, extension points), `run` (REQ-004.1, .2, .3, .10, .11, .13, .14, .16, worker client, discovery), `perf` (10 simulated minutes at 1M req/s). The e2e halves of REQ-004.1, .10, .11, .12, .14 belong to the UI round.
 
-## 9. Open questions
+## 10. Open questions
 
 | # | Question | Adopted default |
 |---|---|---|
