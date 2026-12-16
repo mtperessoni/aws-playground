@@ -468,5 +468,38 @@
   "Event source mapping": {
     "definition": "A Lambda resource that reads from a source such as an SQS queue and invokes your function with batches of items.",
     "url": "https://docs.aws.amazon.com/lambda/latest/dg/invocation-eventsourcemapping.html"
+  },
+  "DaemonSet": {
+    "definition": "A Kubernetes object that runs one copy of a pod on every node of a cluster, or on a chosen set of nodes. Agents that read a node's logs and metrics are usually deployed this way.",
+    "url": "https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/"
+  },
+  "Sidecar": {
+    "definition": "A helper container that runs next to the application container in the same pod or ECS task and shares its life cycle. On Fargate, where there are no nodes of yours, an agent runs as a sidecar.",
+    "url": "https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/",
+    "aliases": [
+      "Sidecar container"
+    ]
+  },
+  "OpenTelemetry": {
+    "definition": "A vendor-neutral, open standard and set of tools for producing, collecting and exporting logs, metrics and traces. The same instrumentation can send to many backends.",
+    "url": "https://opentelemetry.io/docs/what-is-opentelemetry/",
+    "aliases": [
+      "OTel"
+    ]
+  },
+  "OTLP": {
+    "definition": "The OpenTelemetry Protocol: the wire format OpenTelemetry uses to move logs, metrics and traces between an application, a collector and a backend.",
+    "url": "https://opentelemetry.io/docs/specs/otlp/"
+  },
+  "Lambda extension": {
+    "definition": "A companion process that runs in a Lambda function's execution environment, packaged as a layer. Monitoring vendors use it to collect telemetry from the function without changing its code.",
+    "url": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-extensions.html",
+    "aliases": [
+      "Lambda extensions"
+    ]
+  },
+  "Fargate": {
+    "definition": "A way to run containers on Amazon ECS or Amazon EKS without managing the servers. Each task or pod gets its own compute, so there is no node of yours to install an agent on.",
+    "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html"
   }
 }

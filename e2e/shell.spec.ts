@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openApp } from './helpers'
 
 test.describe('app shell', () => {
   test('boots with the top bar and an empty state when no feature supplies a canvas', async ({
@@ -6,7 +7,7 @@ test.describe('app shell', () => {
   }) => {
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
-    await page.goto('/')
+    await openApp(page)
     await expect(page.getByRole('banner')).toContainText('AWS Playground')
     await expect(page.getByRole('button', { name: /Project name: Untitled design/ })).toBeVisible()
     await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeVisible()
@@ -17,7 +18,7 @@ test.describe('app shell', () => {
   })
 
   test('the project name is editable from the top bar', async ({ page }) => {
-    await page.goto('/')
+    await openApp(page)
     await page.getByRole('button', { name: /Project name:/ }).click()
     const input = page.getByRole('textbox', { name: 'Project name' })
     await input.fill('Prod VPC')
@@ -26,7 +27,7 @@ test.describe('app shell', () => {
   })
 
   test('Ctrl+K opens the command palette and it can open the design system', async ({ page }) => {
-    await page.goto('/')
+    await openApp(page)
     await page.keyboard.press('Control+k')
     const palette = page.getByRole('dialog', { name: 'Command palette' })
     await expect(palette).toBeVisible()
