@@ -56,6 +56,14 @@ export class SimulationRefused extends Error {
   }
 }
 
+/** Thrown when the `signal` of a run is aborted. */
+export class SimulationCancelled extends Error {
+  constructor() {
+    super('The simulation was cancelled.')
+    this.name = 'SimulationCancelled'
+  }
+}
+
 /** FNV-1a: a stable 32-bit hash of a node id. */
 function hashString(s: string): number {
   let h = 0x811c9dc5
@@ -99,6 +107,8 @@ interface NodeRuntime {
   node: DesignNode
   role: NodeRole | undefined
   isSource: boolean
+  /** Port traffic arrives on, for the security-group check of the edges into this node. */
+  listenPort: number | undefined
   /** The node's own seeded stream, so a model that draws never shifts the arrival noise. */
   rng: () => number
   instance: ModelInstance
@@ -142,6 +152,15 @@ const KIND_LABEL: Record<string, string> = {
   edge: 'connection',
 }
 
+/** The English fallback of an explanation with its `{{params}}` filled in. */
+function fillParams(e: Explanation): string {
+  const params = e.params
+  if (!params) return e.fallback
+  return e.fallback.replace(/\{\{(\w+)\}\}/g, (m, name: string) =>
+    name in params ? String(params[name]) : m,
+  )
+}
+
 function blockedReason(
   design: Design,
   edge: DesignEdge,
@@ -166,10 +185,10 @@ function blockedReason(
     via,
     reason: {
       ...reason,
-      // The learner always sees which kind of rule stopped the traffic, even when the note is terse.
-      fallback: reason.fallback.toLowerCase().includes(kind)
-        ? reason.fallback
-        : `${reason.fallback} (${kind})`,
+      // The note's `{{params}}` are filled in, and the learner always sees which kind of rule
+      // stopped the traffic, even when the note is terse.
+      fallback: ((text) =>
+        !via || text.toLowerCase().includes(kind) ? text : `${text} (${kind})`)(fillParams(reason)),
     },
   }
 }
@@ -324,6 +343,7 @@ export class Simulator {
   }
   private tick = 0
   private readonly design: Design
+  private readonly options: SimulationOptions
 
   constructor(
     design: Design,
@@ -331,6 +351,7 @@ export class Simulator {
     options: SimulationOptions = {},
   ) {
     this.design = design
+    this.options = options
     this.profile = parseLoadProfile(profileInput ?? getLoadProfile(design) ?? {})
     const tickMs = Math.min(10_000, Math.max(100, options.tickMs ?? 1000))
     this.dt = tickMs / 1000
@@ -403,6 +424,7 @@ export class Simulator {
         node,
         role: model.role,
         isSource: sourceIds.has(id),
+        listenPort: model.listenPort?.(ctx),
         rng: mulberry32((this.seed * 0x9e3779b1) ^ hashString(id)),
         instance,
         incoming: [],
@@ -420,7 +442,18 @@ export class Simulator {
       const source = runtimes.get(e.source)
       const target = runtimes.get(e.target)
       if (!source || !target) continue
-      const reach = canReach(design, e.source, e.target)
+      // The network module reads the port from the edge; give it the listener's when none is drawn.
+      const port = typeof e.config.port === 'number' ? undefined : target.listenPort
+      const asked =
+        port === undefined
+          ? design
+          : {
+              ...design,
+              edges: design.edges.map((x) =>
+                x === e ? { ...x, config: { ...x.config, port } } : x,
+              ),
+            }
+      const reach = canReach(asked, e.source, e.target)
       const er: EdgeRuntime = {
         edge: e,
         source,
@@ -507,8 +540,35 @@ export class Simulator {
   }
 
   run(): SimulationResult {
-    while (this.running) this.step()
+    const every = Math.max(1, Math.floor(this.ticks / 50))
+    while (this.running) {
+      this.step()
+      if (this.tick % every === 0) this.checkpoint()
+    }
+    this.options.onProgress?.(this.tick, this.ticks)
     return this.result()
+  }
+
+  /**
+   * Same as `run`, but gives the event loop a turn every few ticks so progress callbacks, timers
+   * and an abort signal are served while it runs (the in-thread client uses this).
+   */
+  async runAsync(): Promise<SimulationResult> {
+    const every = Math.max(1, Math.floor(this.ticks / 50))
+    while (this.running) {
+      this.step()
+      if (this.tick % every === 0) {
+        this.checkpoint()
+        await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      }
+    }
+    this.options.onProgress?.(this.tick, this.ticks)
+    return this.result()
+  }
+
+  private checkpoint(): void {
+    if (this.options.signal?.aborted) throw new SimulationCancelled()
+    this.options.onProgress?.(this.tick, this.ticks)
   }
 
   /** Advance one tick. */
@@ -728,8 +788,10 @@ export class Simulator {
     }
     for (const er of rt.outgoing) {
       const role = er.target.role
-      if (role && CALL_ROLES.has(role)) calls[role as 'database' | 'cache' | 'queue'].push(er)
-      else tier.push(er)
+      // What a CDN or a DNS record points at is an origin: one hop, whatever the origin is.
+      if (role && CALL_ROLES.has(role) && rt.role !== 'edge') {
+        calls[role as 'database' | 'cache' | 'queue'].push(er)
+      } else tier.push(er)
     }
     const override = (edges: EdgeRuntime[], fallback: number): number => {
       const v = edges[0]?.edge.config.callsPerRequest

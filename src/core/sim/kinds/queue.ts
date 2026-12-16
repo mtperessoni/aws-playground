@@ -22,7 +22,7 @@ export interface QueueParams {
 
 /** Reads a queue's settings from a node's config (keys in TRD-004 section 6). */
 export function sqsParams(config: JsonObject): QueueParams {
-  const fifo = bool(config, 'fifo', false)
+  const fifo = config.queueType === 'fifo' || bool(config, 'fifo', false)
   const baseLatencyMs = 10
   const constants: ConstantUse[] = [
     cite('sqs.retention', 'Message retention (default)', '4 days', DOCS.sqsQuotas),

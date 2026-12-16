@@ -31,6 +31,10 @@ export const DOCS = {
     'https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.DBInstanceClass.Summary.html',
   dynamoPartitions:
     'https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html',
+  dynamoQuotas:
+    'https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ServiceQuotas.html',
+  s3Performance:
+    'https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html',
   cloudFrontQuotas:
     'https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudfront-limits.html',
   sqsQuotas:
@@ -98,6 +102,8 @@ export interface Ec2Spec {
   baselinePerVcpu?: number
   /** Sustained network bandwidth, Gbps. */
   networkGbps: number
+  /** True when the bandwidth was read from the network specifications table (cited, not assumed). */
+  networkDocumented?: boolean
   doc: string
 }
 
@@ -124,25 +130,60 @@ export const EC2_SPECS: Record<string, Ec2Spec> = {
 
 export const DEFAULT_INSTANCE_TYPE = 't3.micro'
 
+let specProvider: ((instanceType: string) => Ec2Spec | undefined) | undefined
+
+/**
+ * The services module registers its instance type table here, so the simulation reads the same
+ * numbers the palette form does. The table here only supplies what that one lacks (the baseline CPU
+ * of burstable types).
+ */
+export function registerInstanceSpecs(
+  provider: ((instanceType: string) => Ec2Spec | undefined) | undefined,
+): void {
+  specProvider = provider
+}
+
+/** The spec of a type, or `undefined` when no table knows it. */
+export function findEc2Spec(instanceType: string): Ec2Spec | undefined {
+  const own = EC2_SPECS[instanceType]
+  const registered = specProvider?.(instanceType)
+  if (!registered) return own
+  return { ...registered, baselinePerVcpu: registered.baselinePerVcpu ?? own?.baselinePerVcpu }
+}
+
 export function ec2Spec(instanceType: string): Ec2Spec {
-  return EC2_SPECS[instanceType] ?? (EC2_SPECS[DEFAULT_INSTANCE_TYPE] as Ec2Spec)
+  return (
+    findEc2Spec(instanceType) ??
+    findEc2Spec(DEFAULT_INSTANCE_TYPE) ??
+    (EC2_SPECS[DEFAULT_INSTANCE_TYPE] as Ec2Spec)
+  )
 }
 
 /** The numbers REQ-004.4 shows when the learner hovers an instance, each with its source. */
 export function ec2Constants(instanceType: string, idPrefix = 'ec2'): ConstantUse[] {
-  const known = instanceType in EC2_SPECS
+  const known = findEc2Spec(instanceType) !== undefined
   const spec = ec2Spec(instanceType)
   const type = known ? instanceType : DEFAULT_INSTANCE_TYPE
   const out: ConstantUse[] = [
     cite(`${idPrefix}.vcpu`, `${type} vCPUs`, spec.vcpu, spec.doc),
     cite(`${idPrefix}.memory`, `${type} memory`, spec.memoryGiB, spec.doc, { unit: 'GiB' }),
-    assume(
-      `${idPrefix}.network`,
-      `${type} sustained network bandwidth`,
-      spec.networkGbps,
-      'Baseline bandwidth from the instance network specification table; not re-verified per size.',
-      { unit: 'Gbps', docUrl: spec.doc },
-    ),
+    spec.networkDocumented
+      ? cite(
+          `${idPrefix}.network`,
+          `${type} baseline network bandwidth`,
+          spec.networkGbps,
+          spec.doc,
+          {
+            unit: 'Gbps',
+          },
+        )
+      : assume(
+          `${idPrefix}.network`,
+          `${type} sustained network bandwidth`,
+          spec.networkGbps,
+          'Baseline bandwidth from the instance network specification table; not re-verified per size.',
+          { unit: 'Gbps', docUrl: spec.doc },
+        ),
   ]
   if (spec.baselinePerVcpu !== undefined) {
     out.push(

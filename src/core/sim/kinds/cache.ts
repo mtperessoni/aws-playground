@@ -24,7 +24,7 @@ export interface CacheParams {
 
 /** Reads a cache's settings from a node's config (keys in TRD-004 section 6). */
 export function cacheParams(config: JsonObject): CacheParams {
-  const nodes = Math.max(1, Math.floor(num(config, 'nodes', 1)))
+  const nodes = Math.max(1, Math.floor(num(config, 'nodeCount', num(config, 'nodes', 1))))
   const opsPerNodePerS = num(config, 'opsPerNode', 100_000)
   const hit =
     typeof config.hitRatio === 'number' ? Math.min(1, Math.max(0, config.hitRatio)) : undefined
