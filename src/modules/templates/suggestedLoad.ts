@@ -57,11 +57,11 @@ export type SuggestedLoadRun =
 
 type Loader = () => Promise<SimEngine | undefined>
 
-// A glob instead of a static import: the engine lands in another change, and with no match this
+// A glob instead of a static import: with no match (a build without the simulation feature) this
 // stays empty and compiles. Vite resolves it at build time.
-const simModules = import.meta.glob<Partial<SimEngine>>('/src/core/sim/index.ts')
+const simModules = import.meta.glob<Partial<SimEngine>>('/src/features/simulation/suggestedLoad.ts')
 
-/** Loads `@/core/sim` when it is part of the build. */
+/** Loads the simulation feature's adapter (`runLoad`) when it is part of the build. */
 export const loadSimEngine: Loader = async () => {
   const load = Object.values(simModules)[0]
   if (!load) return undefined
