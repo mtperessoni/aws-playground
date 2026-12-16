@@ -598,6 +598,7 @@ describe('performance: only the changed node is rebuilt', () => {
     validation: new Map(),
     overlay: {},
     publicSubnets: new Set(),
+    placements: new Map(),
     drag: null,
     connect: null,
     livePositions: new Map(),
@@ -627,6 +628,17 @@ describe('performance: only the changed node is rebuilt', () => {
     const live = { ...inputs(design), livePositions: new Map([['e3', { x: 99, y: 99 }]]) }
     const second = buildFlowNodes(live, cache, first)
     expect(second.filter((n, i) => n !== first[i]).map((n) => n.id)).toEqual(['e3'])
+  })
+
+  it('a new placement line reaches the card and re-creates that node only', () => {
+    const design = bigDesign()
+    const cache: NodeCache = new Map()
+    const first = buildFlowNodes(inputs(design), cache)
+    const placed = { ...inputs(design), placements: new Map([['e5', 'in s']]) }
+    const second = buildFlowNodes(placed, cache, first)
+    expect(second.filter((n, i) => n !== first[i]).map((n) => n.id)).toEqual(['e5'])
+    const card = second.find((n) => n.id === 'e5')
+    expect(card?.type === 'resource' && card.data.placement).toBe('in s')
   })
 })
 

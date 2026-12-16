@@ -110,6 +110,7 @@ export const ResourceNodeView = memo(function ResourceNodeView({
         category={data.category}
         name={data.name}
         subtitle={data.subtitle}
+        placement={data.placement}
         selected={selected}
         dimmed={data.dimmed}
         validation={data.validation}

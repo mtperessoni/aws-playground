@@ -96,6 +96,26 @@ describe('NodeCard', () => {
     )
     expect(screen.getByRole('img', { name: 'Under pressure' })).toBeInTheDocument()
   })
+
+  it('shows and names the subnets a component spans', () => {
+    render(
+      <NodeCard
+        componentId="auto-scaling-group"
+        name="web-fleet"
+        subtitle="t4g.micro"
+        placement="in private-a · private-b"
+      />,
+    )
+    expect(
+      screen.getByRole('group', { name: 'web-fleet, t4g.micro, in private-a · private-b' }),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('node-placement')).toHaveTextContent('in private-a · private-b')
+  })
+
+  it('has no placement line when the drawing already shows where it runs', () => {
+    render(<NodeCard componentId="ec2" name="web-3" subtitle="t3.micro" />)
+    expect(screen.queryByTestId('node-placement')).toBeNull()
+  })
 })
 
 describe('ContainerBoundary', () => {

@@ -144,27 +144,27 @@ export default defineTemplate({
   tour: [
     {
       nodeId: 'dns',
-      why: 'Route 53 turns the name users type into the address of the load balancer, so you can move the servers behind it at will.',
+      why: 'Route 53 turns the name users type into the address of the load balancer; it is a global service with no network interface in your VPC, so it needs no subnet, and neither does the regional S3 bucket that keeps the access logs.',
       lesson: { lessonId: 'route53', section: 'how-it-works' },
     },
     {
       nodeId: 'alb',
-      why: 'The load balancer is the single public entry point: it spreads requests over healthy servers in both zones and stops sending to a dead one.',
+      why: 'The load balancer is the single public entry point: it is drawn on the VPC rather than in one subnet because it runs its nodes in public-a and public-b, and it spreads requests over the healthy servers of both zones.',
       lesson: { lessonId: 'alb', section: 'how-it-works' },
     },
     {
       nodeId: 'web-fleet',
-      why: 'The Auto Scaling group keeps at least two servers running, one per zone, and adds more when the CPU climbs.',
+      why: 'The Auto Scaling group is drawn on the VPC because it spans private-a and private-b, yet every EC2 instance it launches lives in one of those private subnets, spread across both zones, with more added when the CPU climbs.',
       lesson: { lessonId: 'auto-scaling-group', section: 'how-it-works' },
     },
     {
       nodeId: 'cache',
-      why: 'ElastiCache answers repeated reads from memory, so most requests never reach the database.',
+      why: 'ElastiCache answers repeated reads from memory so most requests never reach the database; like everything with a network interface it lives in a subnet, and its subnet group spreads the nodes over private-a and private-b.',
       lesson: { lessonId: 'elasticache', section: 'when-to-use' },
     },
     {
       nodeId: 'db',
-      why: 'RDS Multi-AZ keeps a synchronous standby in the other zone, so the data survives the loss of a whole Availability Zone.',
+      why: 'RDS Multi-AZ runs the primary in private-a and keeps a synchronous standby in private-b, in the other zone, so the data survives the loss of a whole Availability Zone.',
       lesson: { lessonId: 'rds', section: 'how-it-works' },
     },
   ],

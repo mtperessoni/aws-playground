@@ -30,6 +30,8 @@ export type ResourceData = {
   category?: CategoryId
   name: string
   subtitle?: string
+  /** Where the component runs when the drawing cannot show it (see `subnetPlacement`). */
+  placement?: string
   validation?: Validation
   overlay?: NodeOverlay
   dimmed: boolean
@@ -120,6 +122,8 @@ export interface FlowInputs {
   validation: ReadonlyMap<string, Validation>
   overlay: Readonly<Record<string, NodeOverlay>>
   publicSubnets: ReadonlySet<string>
+  /** The placement line of each node that has one, by node id (see `subnetPlacements`). */
+  placements: ReadonlyMap<string, string>
   drag: DragState | null
   connect: { sourceId: string; targets: ReadonlyMap<string, boolean> } | null
   /** Positions and sizes React Flow reports while a drag or a resize is in progress. */
@@ -255,7 +259,18 @@ export function buildFlowNodes(
     }
 
     const dimmed = Boolean(inDrag)
-    const sig = [n, parentId, selected, validation, overlay, dimmed, livePos, hint] as const
+    const placement = inputs.placements.get(n.id)
+    const sig = [
+      n,
+      parentId,
+      selected,
+      validation,
+      overlay,
+      dimmed,
+      livePos,
+      hint,
+      placement,
+    ] as const
     const hit = cache.get(n.id)
     if (hit && same(hit.sig, sig)) {
       out.push(hit.node)
@@ -279,6 +294,7 @@ export function buildFlowNodes(
         category: def?.category,
         name: n.name || def?.label || n.type,
         subtitle: subtitleOf(n),
+        placement,
         validation,
         overlay,
         dimmed,

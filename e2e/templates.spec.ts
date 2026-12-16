@@ -230,6 +230,32 @@ test.describe('guided tour', () => {
     await expect(tour).toHaveCount(0)
   })
 
+  test('the HA web canvas and tour show the subnets of what is drawn on the VPC', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await card(page, 'ha-web')
+      .getByRole('button', { name: 'Open with tour: Highly available web app' })
+      .click()
+    const placement = (id: string) =>
+      page
+        .locator(`[data-testid="resource-node"][data-node-id="${id}"]`)
+        .getByTestId('node-placement')
+    await expect(placement('web-fleet')).toHaveText('in private-a · private-b')
+    await expect(placement('alb')).toHaveText('in public-a · public-b')
+    await expect(placement('cache')).toHaveText('subnet group: private-a · private-b')
+    await expect(placement('db')).toHaveText('standby in private-b')
+    // An instance drawn inside its subnet needs no line.
+    await expect(page.getByTestId('node-placement')).toHaveCount(4)
+
+    const tour = page.getByRole('complementary', { name: 'Template tour' })
+    await expect(tour).toContainText('needs no subnet')
+    await tour.getByRole('button', { name: 'Next' }).click()
+    await tour.getByRole('button', { name: 'Next' }).click()
+    await expect(tour.getByRole('heading', { level: 2 })).toContainText('Auto Scaling group')
+    await expect(tour).toContainText('lives in one of those private subnets')
+  })
+
   test('REQ-006.4 the tour works with the keyboard: arrows step, Escape leaves', async ({
     page,
   }) => {

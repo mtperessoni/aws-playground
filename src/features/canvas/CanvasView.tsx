@@ -22,6 +22,7 @@ import { useOverlayStore } from '@/core/shell/overlayStore'
 import { useSelectionStore } from '@/core/shell/selectionStore'
 import { openLesson } from '@/core/shell/shellStore'
 import { useDesignStore } from '@/core/store/designStore'
+import { subnetPlacements } from '@/modules/services/placement'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -114,6 +115,7 @@ function CanvasFlow() {
       ),
     [design],
   )
+  const placements = useMemo(() => subnetPlacements(design), [design])
   const nodeValidation = useMemo(() => validationByNode(findings), [findings])
   const edgeValidation = useMemo(() => validationByEdge(findings), [findings])
   const selectedNodes = useMemo(() => new Set(selNodeIds), [selNodeIds])
@@ -128,6 +130,7 @@ function CanvasFlow() {
         validation: nodeValidation,
         overlay: overlayNodes,
         publicSubnets,
+        placements,
         drag,
         connect,
         livePositions,
@@ -146,6 +149,7 @@ function CanvasFlow() {
     nodeValidation,
     overlayNodes,
     publicSubnets,
+    placements,
     drag,
     connect,
     livePositions,

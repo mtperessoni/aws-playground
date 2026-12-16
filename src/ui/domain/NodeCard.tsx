@@ -1,4 +1,4 @@
-import { CircleCheck, CornerRightDown, Flame, OctagonX, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CornerRightDown, Flame, Network, OctagonX, TriangleAlert } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '../cn'
 import { Meter, type Status } from '../primitives/Progress'
@@ -16,6 +16,11 @@ export interface NodeCardProps extends Omit<ComponentProps<'div'>, 'children'> {
   name: string
   /** Second line: instance type, CIDR, engine ("t3.micro", "10.0.1.0/24"). */
   subtitle?: string
+  /**
+   * Where the component runs when the drawing cannot show it: the subnets a component that spans
+   * several uses ("in private-a · private-b"), or a standby elsewhere ("standby in private-b").
+   */
+  placement?: string
   selected?: boolean
   /** Faded while a drag shows where it may be dropped. */
   dimmed?: boolean
@@ -66,6 +71,7 @@ export function NodeCard({
   category,
   name,
   subtitle,
+  placement,
   selected,
   dimmed,
   validation,
@@ -86,7 +92,7 @@ export function NodeCard({
     // biome-ignore lint/a11y/useSemanticElements: a node is a labelled grouping of canvas content, not a form fieldset
     <div
       role="group"
-      aria-label={`${name}${subtitle ? `, ${subtitle}` : ''}${states ? ` (${states})` : ''}`}
+      aria-label={`${name}${subtitle ? `, ${subtitle}` : ''}${placement ? `, ${placement}` : ''}${states ? ` (${states})` : ''}`}
       className={cn('ui-node flex w-44 flex-col gap-1.5 p-2', className)}
       data-selected={selected || undefined}
       // A dimmed node cannot take part in the current drag: inactive, so the faded text is exempt from contrast rules.
@@ -120,6 +126,28 @@ export function NodeCard({
         ) : null}
         {actions}
       </div>
+      {placement ? (
+        <p
+          className="flex min-w-0 items-start gap-1 text-xs leading-4 text-fg-muted"
+          data-testid="node-placement"
+          title={placement}
+        >
+          <Network className="mt-0.5 size-3 shrink-0" aria-hidden />
+          {/* Wraps rather than truncates the line (the subnet names are its point), only between
+              names, never inside one ("private-" / "b"); a name too long for the card truncates. */}
+          <span className="min-w-0">
+            {placement.split(' · ').map((part, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string
+              <span key={i}>
+                {i > 0 ? ' · ' : null}
+                <span className="inline-block max-w-full truncate whitespace-nowrap align-bottom">
+                  {part}
+                </span>
+              </span>
+            ))}
+          </span>
+        </p>
+      ) : null}
       {flag && flagStyle ? (
         <span
           className={cn(
