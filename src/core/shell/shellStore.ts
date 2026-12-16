@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { LessonRef } from '../rules/types'
+import { getPanels } from './registry'
 
 /** Which panel is open in each region, plus app-wide dialogs. */
 interface ShellState {
@@ -16,7 +17,11 @@ interface ShellState {
 
 export const useShellStore = create<ShellState>()((set, get) => ({
   openPanels: {},
-  openPanel: (id, region = 'right') => set({ openPanels: { ...get().openPanels, [region]: id } }),
+  openPanel: (id, region) => {
+    // Default to the region the panel was contributed to; fall back to the right side.
+    const target = region ?? getPanels().find((p) => p.id === id)?.region ?? 'right'
+    set({ openPanels: { ...get().openPanels, [target]: id } })
+  },
   closePanel: (region) => set({ openPanels: { ...get().openPanels, [region]: null } }),
   dialogs: {},
   openDialog: (id) => set({ dialogs: { ...get().dialogs, [id]: true } }),

@@ -19,6 +19,14 @@ export interface VariableSpec {
   scope?: 'node' | 'global'
 }
 
+export interface RefOptions {
+  /**
+   * False when the reference must not order the nodes (the other node already depends on this one
+   * the other way round, so ordering both ways would be a cycle between nodes).
+   */
+  order?: boolean
+}
+
 /** What a mapper sees while mapping one node. Everything it needs to stay pure and deterministic. */
 export interface MapContext {
   node: DesignNode
@@ -36,7 +44,13 @@ export interface MapContext {
    * ordering, and the export fails with an `unresolved-reference` diagnostic when no mapper
    * emitted that resource.
    */
-  ref(nodeId: string, resourceType: string, attribute?: string, suffix?: string): HclExpr
+  ref(
+    nodeId: string,
+    resourceType: string,
+    attribute?: string,
+    suffix?: string,
+    options?: RefOptions,
+  ): HclExpr
   /** Declare a variable (in `variables.tf`) and get the expression that reads it. */
   variable(spec: VariableSpec): HclExpr
   /** `var.region`: the provider region, which the generator exposes as a variable. */

@@ -24,11 +24,12 @@ const idListSchema = z.union([z.array(z.string()), z.string()])
 const SIZE = { width: 160, height: 72 }
 
 const subnetIdsField = (help: string): SettingField => ({
-  kind: 'text',
+  kind: 'node-refs',
   key: 'subnetIds',
   label: 'Subnets',
   help,
-  placeholder: 'automatic',
+  nodeTypes: ['subnet'],
+  multiple: true,
 })
 
 const instanceTypeField: SettingField = {
@@ -290,11 +291,12 @@ const lambda = service({
     },
     subnetIdsField('Used when the function sits inside a VPC. Empty: every subnet of the VPC.'),
     {
-      kind: 'text',
+      kind: 'node-refs',
       key: 'securityGroupIds',
       label: 'Security groups',
-      help: 'Ids of security groups of the same VPC (VPC-attached functions only).',
-      placeholder: 'default security group',
+      help: 'Security groups of the same VPC (VPC-attached functions only). None: the VPC default group.',
+      nodeTypes: ['security-group'],
+      multiple: true,
     },
   ],
 })
@@ -351,8 +353,9 @@ const rds = service({
       help: 'Keeps a synchronous standby in another AZ.',
     },
     {
-      kind: 'text',
+      kind: 'node-refs',
       key: 'standbySubnetId',
+      nodeTypes: ['subnet'],
       label: 'Standby subnet',
       help: 'Optional. Must be in a different AZ from the primary. Empty: RDS chooses.',
       visibleWhen: (c) => c.multiAz === true,

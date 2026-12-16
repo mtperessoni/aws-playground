@@ -208,13 +208,13 @@ export function generateTerraform(
       design,
       index,
       name: (nodeId = node.id, suffix) => nameOf(nodeId, suffix),
-      ref: (nodeId, resourceType, attribute = 'id', suffix) => {
+      ref: (nodeId, resourceType, attribute = 'id', suffix, options) => {
         const name = nameOf(nodeId, suffix)
         const address = `${resourceType}.${name}`
-        const target = index.node(nodeId)
-        if (target) refs.push({ from: node, address })
-        if (nodeId !== node.id) nodeDeps.add(nodeId)
-        return ref(`${address}.${attribute}`)
+        refs.push({ from: node, address })
+        if (nodeId !== node.id && options?.order !== false) nodeDeps.add(nodeId)
+        // An empty attribute is the resource itself (`depends_on = [aws_nat_gateway.a]`).
+        return ref(attribute ? `${address}.${attribute}` : address)
       },
       variable: (spec: VariableSpec) => {
         const scope = spec.scope ?? 'node'
