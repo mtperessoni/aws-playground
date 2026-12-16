@@ -19,3 +19,5 @@ Format: context, decision, consequences, alternatives. Status `accepted` unless 
 | [0011](0011-testing-strategy.md) | Testing pyramid and what each layer proves |
 | [0014](0014-observability-agents.md) | Observability agents attach to their host with an edge |
 | [0015](0015-canvas-architecture.md) | The design store is the truth; React Flow is a controlled view; drops are validated by the rules engine |
+| [0012](0012-container-clusters.md) | EKS and ECS as rules over the VPC; pod IP accounting |
+| [0013](0013-workload-model.md) | Workload objects live in `design.extensions.workloads`; manifests validated against Kubernetes schemas |
