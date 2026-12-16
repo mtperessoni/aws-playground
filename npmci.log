@@ -1,0 +1,6 @@
+npm error code ENOTEMPTY
+npm error syscall rmdir
+npm error path C:\Projects\aws-playground\node_modules\happy-dom\src\cookie-store
+npm error errno -4051
+npm error ENOTEMPTY: directory not empty, rmdir 'C:\Projects\aws-playground\node_modules\happy-dom\src\cookie-store'
+npm error A complete log of this run can be found in: C:\Users\Peressoni\AppData\Local\npm-cache\_logs\2026-12-16T11_44_18_008Z-debug-0.log
