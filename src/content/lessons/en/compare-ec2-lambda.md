@@ -2,7 +2,6 @@
 id: compare-ec2-lambda
 title: EC2 or Lambda
 kind: comparison
-scope: global
 summary: Compare running your own servers on EC2 with running functions on Lambda, by placement, scaling, run time, network access and billing.
 related: [ec2, auto-scaling-group, lambda, vpc-endpoint, nat-gateway, sqs]
 ---
@@ -25,9 +24,7 @@ EC2 gives you a virtual server that runs until you stop it, and you decide the i
 | State | Instance store data is erased on stop, EBS volumes persist ([instance lifecycle](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html)) | Environments are reused but state might not persist ([What is AWS Lambda](https://docs.aws.amazon.com/lambda/latest/dg/welcome.html)) |
 | Operations | You choose the image and keep the operating system up to date ([AMIs](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/AMIs.html)) | Lambda handles server maintenance, capacity and patching ([What is AWS Lambda](https://docs.aws.amazon.com/lambda/latest/dg/welcome.html)) |
 
-## Choose X when
-
-### EC2 instance
+## Choose an EC2 instance when
 
 - A single job or process runs for more than 30 minutes, which is the Lambda limit per invocation ([Lambda quotas](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)).
 - The load is steady, so the instance stays busy and per-second billing is predictable ([instance lifecycle](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html)).
@@ -35,7 +32,7 @@ EC2 gives you a virtual server that runs until you stop it, and you decide the i
 - You need more network bandwidth per worker than a Lambda environment gives, which is 625 Mbps ([Lambda quotas](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)), while an `m5.large` bursts up to 10.0 Gbps ([instance types](https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html)).
 - You can commit to usage and want lower prices through Savings Plans or Reserved Instances ([billing and purchasing options](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-purchasing-options.html)).
 
-### Lambda function
+## Choose a Lambda function when
 
 - The work is triggered by events, such as a queue message or an HTTP request, and each run is short ([What is AWS Lambda](https://docs.aws.amazon.com/lambda/latest/dg/welcome.html)).
 - Traffic is spiky or unpredictable and you do not want to size a fleet, because Lambda creates and removes environments for you ([What is AWS Lambda](https://docs.aws.amazon.com/lambda/latest/dg/welcome.html)).

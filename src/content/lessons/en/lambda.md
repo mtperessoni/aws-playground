@@ -35,7 +35,7 @@ Each request needs an execution environment, which is an isolated runtime that L
 
 - Long jobs. A single invocation is limited to 30 minutes ([Lambda quotas](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)).
 - Very large payloads in a synchronous call, because the request and response limit is 6 MB each ([Lambda quotas](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)).
-- Steady, heavy load that keeps many environments busy all day. Compare the per-request price with a right-sized fleet before you choose.
+- Steady, heavy load that keeps many environments busy all day. Compare the price of each request with a right-sized fleet before you choose.
 - Software that needs a specific operating system, a daemon or a kernel setting. A function runs in an environment that Lambda manages ([execution environment lifecycle](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html)).
 
 ## Compared with

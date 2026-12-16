@@ -2,7 +2,6 @@
 id: compare-sqs-direct-call
 title: SQS queue vs a direct call
 kind: comparison
-scope: global
 summary: Decide whether one service should hand work to another through an SQS queue or call it directly and wait for the answer.
 related: [sqs, lambda, api-gateway, ec2, s3]
 ---
@@ -26,9 +25,7 @@ A queue does not fix a consumer that is too slow for ever: if work arrives faste
 | Moving parts | A queue, consumers, a visibility timeout and usually a dead-letter queue ([dead-letter queues](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)) | Just the two services |
 | Billing | Per request, so batching up to 10 messages lowers cost ([batching](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-throughput-horizontal-scaling-and-batching.html)) | No queue to pay for; the caller and callee keep running during the wait |
 
-## Choose X when
-
-### SQS queue
+## Choose an SQS queue when
 
 - The caller does not need the result right now, for example sending an email or resizing an image.
 - Traffic is spiky and you want the consumers sized for the average, not the peak ([standard queue quotas](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-queues.html)).
@@ -36,7 +33,7 @@ A queue does not fix a consumer that is too slow for ever: if work arrives faste
 - Many workers should share one stream of tasks, with idempotent handling of duplicates ([queue types](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-queue-types.html)).
 - A producer such as S3 or API Gateway should hand off work without waiting ([S3 destinations](https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-event-types-and-destinations.html)).
 
-### Direct call
+## Choose a direct call when
 
 - The caller needs the answer to continue, such as a price lookup or a login check ([synchronous invocation](https://docs.aws.amazon.com/lambda/latest/dg/invocation-sync.html)).
 - The work is fast and fits inside the entry point's timeout ([REST API quotas](https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-execution-service-limits-table.html)).

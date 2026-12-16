@@ -26,7 +26,7 @@ Whether the instance can talk to the internet depends on the subnet, not on the 
 
 - You need a long-running process, a specific operating system, or software that does not fit a short function.
 - You want full control of the machine: the OS, the agents, the network settings.
-- Your load is steady enough that a fixed fleet, or a fleet that an Auto Scaling group resizes, is cheaper than paying per request.
+- Your load is steady enough that a fixed fleet, or a fleet that an Auto Scaling group resizes, is cheaper than paying request by request.
 - You want to run a database, a cache or a legacy app that you manage yourself.
 
 Put instances behind a load balancer and in an Auto Scaling group when you need more than one copy.

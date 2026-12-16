@@ -80,7 +80,7 @@ SQS charges by the request, so batching up to 10 messages per request can substa
 - **Requests:** each send, receive, delete and visibility change is a request, priced per million requests ([batching](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-throughput-horizontal-scaling-and-batching.html)).
 - **Empty receives:** long polling reduces empty responses and so lowers cost ([short and long polling](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-short-and-long-polling.html)).
 - **Message size:** larger payloads are billed in more request units than small ones (unverified, see the pricing page above).
-- **Data transfer:** priced per GB for data that leaves the Region or goes to the internet (unverified, see the pricing page above).
+- **Data transfer:** priced by the GB for data that leaves the Region or goes to the internet (unverified, see the pricing page above).
 - **Lambda provisioned mode:** extra event pollers add their own charge ([Lambda with SQS](https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html)).
 
 ## Common mistakes
