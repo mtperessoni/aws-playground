@@ -14,8 +14,8 @@ function buildResources() {
   for (const [path, dict] of Object.entries(files)) {
     const lng = path.split('/').pop()?.replace('.json', '')
     if (!lng) continue
-    const bundle = (resources[lng] ??= { translation: {} })
-    deepMerge(bundle.translation, dict)
+    resources[lng] ??= { translation: {} }
+    deepMerge(resources[lng].translation, dict)
   }
   return resources
 }
