@@ -104,6 +104,24 @@ describe('Field, Input, Textarea', () => {
     expect(screen.getByLabelText('controlled')).toHaveValue('abc')
   })
 
+  it('marks a required Field control as required', () => {
+    render(
+      <>
+        <Field label="Name" required>
+          <Input />
+        </Field>
+        <Field label="Region" required>
+          <Select options={[{ value: 'a', label: 'A' }]} />
+        </Field>
+      </>,
+    )
+    expect(screen.getByLabelText(/Name/)).toHaveAttribute('aria-required', 'true')
+    expect(screen.getByRole('combobox', { name: /Region/ })).toHaveAttribute(
+      'aria-required',
+      'true',
+    )
+  })
+
   it('Textarea is invalid inside an error Field', () => {
     render(
       <Field label="Notes" error="Too long">
@@ -168,6 +186,26 @@ describe('NumberInput', () => {
     await user.type(box, 'abc')
     await user.tab()
     expect(box).toHaveValue('100')
+  })
+
+  it('steps from the text that was typed but not committed yet', async () => {
+    const user = userEvent.setup()
+    render(<NumberInput aria-label="n" defaultValue={2} min={0} max={100} />)
+    const box = screen.getByRole('spinbutton')
+    await user.clear(box)
+    await user.type(box, '50')
+    await user.keyboard('{ArrowUp}')
+    expect(box).toHaveValue('51')
+  })
+
+  it('shows the parent value again when the parent rejects the change', async () => {
+    const user = userEvent.setup()
+    render(<NumberInput aria-label="n" value={5} onValueChange={() => undefined} />)
+    const box = screen.getByRole('spinbutton')
+    await user.clear(box)
+    await user.type(box, '9')
+    await user.tab()
+    expect(box).toHaveValue('5')
   })
 
   it('follows a controlled value', () => {

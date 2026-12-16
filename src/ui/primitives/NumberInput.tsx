@@ -1,6 +1,6 @@
 import type { VariantProps } from 'class-variance-authority'
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import { type ComponentProps, useEffect, useState } from 'react'
+import { type ComponentProps, useEffect, useRef, useState } from 'react'
 import { cn } from '../cn'
 import { useControllableState } from '../hooks'
 import { bareInput, controlVariants } from './controlStyles'
@@ -63,15 +63,25 @@ export function NumberInput({
   disabled,
   className,
   onBlur,
+  onFocus,
   onKeyDown,
   ...props
 }: NumberInputProps) {
   const [num, setNum] = useControllableState<number | null>(value, defaultValue, onValueChange)
   const [text, setText] = useState(format(num))
+  // Bumped on blur so the resync effect below runs even when no other state changed.
+  const [, bump] = useState(0)
   // Keep the text in sync when the value changes from outside (controlled use, reset).
   useEffect(() => {
     setText(format(num))
   }, [num])
+
+  // When the parent keeps a different value than the one typed, show the real one once focus leaves.
+  const focused = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs after every render on purpose
+  useEffect(() => {
+    if (!focused.current && text !== format(num)) setText(format(num))
+  })
 
   const field = useFieldProps({
     id: props.id,
@@ -99,7 +109,9 @@ export function NumberInput({
   }
 
   const stepBy = (delta: number) => {
-    const base = num ?? (min !== undefined ? min - delta : 0)
+    const typed = text.trim() === '' ? Number.NaN : Number(text.trim().replace(',', '.'))
+    const current = Number.isFinite(typed) ? typed : num
+    const base = current ?? (min !== undefined ? min - delta : 0)
     const next = round(clamp(base + delta, min, max), step)
     setNum(next)
     setText(format(next))
@@ -127,8 +139,14 @@ export function NumberInput({
         disabled={disabled}
         value={text}
         onChange={(e) => setText(e.target.value)}
+        onFocus={(e) => {
+          focused.current = true
+          onFocus?.(e)
+        }}
         onBlur={(e) => {
+          focused.current = false
           commit(e.target.value)
+          bump((n) => n + 1)
           onBlur?.(e)
         }}
         onKeyDown={(e) => {

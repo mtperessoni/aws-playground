@@ -77,6 +77,7 @@ export function Select({
         aria-label={ariaLabel}
         aria-describedby={field['aria-describedby']}
         aria-invalid={field['aria-invalid']}
+        aria-required={field['aria-required']}
         data-invalid={field.invalid || undefined}
         data-disabled={disabled || undefined}
         className={cn(

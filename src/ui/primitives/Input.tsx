@@ -49,6 +49,7 @@ export function Input({
         id={field.id}
         aria-describedby={field['aria-describedby']}
         aria-invalid={field['aria-invalid']}
+        aria-required={field['aria-required']}
         disabled={disabled}
         className={cn(bareInput, mono && 'font-mono', className)}
       />
@@ -86,6 +87,7 @@ export function Textarea({
       id={field.id}
       aria-describedby={field['aria-describedby']}
       aria-invalid={field['aria-invalid']}
+      aria-required={field['aria-required']}
       disabled={disabled}
       data-invalid={field.invalid || undefined}
       data-disabled={disabled || undefined}

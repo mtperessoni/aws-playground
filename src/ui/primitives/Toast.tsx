@@ -29,7 +29,7 @@ export function Toaster() {
         unstyled: true,
         classNames: {
           toast:
-            'flex w-[356px] items-start gap-3 rounded-lg border border-border bg-surface-raised p-3 text-sm text-fg shadow-lg',
+            'flex w-89 items-start gap-3 rounded-lg border border-border bg-surface-raised p-3 text-sm text-fg shadow-lg',
           title: 'font-medium leading-5',
           description: 'text-xs text-fg-muted',
           icon: 'mt-0.5 shrink-0',

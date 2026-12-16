@@ -12,12 +12,16 @@ export function ProjectName() {
   const [draft, setDraft] = useState(name)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const wasEditing = useRef(false)
+  const returnFocus = useRef(false)
 
   useEffect(() => {
     // Return focus to the button after an edit so keyboard users keep their place.
     // Deferred so the Enter that committed the edit cannot also "press" the freshly focused button.
     let timer: ReturnType<typeof setTimeout> | undefined
-    if (wasEditing.current && !editing) timer = setTimeout(() => buttonRef.current?.focus(), 0)
+    if (wasEditing.current && !editing && returnFocus.current) {
+      timer = setTimeout(() => buttonRef.current?.focus(), 0)
+    }
+    if (!editing) returnFocus.current = false
     wasEditing.current = editing
     return () => clearTimeout(timer)
   }, [editing])
@@ -41,9 +45,13 @@ export function ProjectName() {
         onFocus={(e) => e.currentTarget.select()}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') commit()
+          if (e.key === 'Enter') {
+            returnFocus.current = true
+            commit()
+          }
           if (e.key === 'Escape') {
             e.stopPropagation()
+            returnFocus.current = true
             setDraft(name)
             setEditing(false)
           }

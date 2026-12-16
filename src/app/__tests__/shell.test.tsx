@@ -131,7 +131,33 @@ describe('Shell composition', () => {
     render(<Shell />)
     act(() => useShellStore.getState().openPanel('problems'))
     expect(useShellStore.getState().openPanels.bottom).toBe('problems')
+    // The right region, where a region-less openPanel() lands first, keeps what it showed.
+    expect(useShellStore.getState().openPanels.right).toBe('settings')
+    expect(screen.getByText('settings body')).toBeInTheDocument()
     expect(screen.getByText('problems body')).toBeInTheDocument()
+  })
+
+  it('forgets panel ids that this source does not register (state left by another shell)', () => {
+    useShellStore.setState({ openPanels: { left: 'demo-palette', right: 'demo-settings' } })
+    render(<Shell />)
+    expect(useShellStore.getState().openPanels.left).toBe('palette')
+    expect(useShellStore.getState().openPanels.right).toBe('settings')
+  })
+
+  it('an explicit close stays closed', () => {
+    useShellStore.setState({ openPanels: { left: null } })
+    render(<Shell />)
+    expect(screen.queryByText('palette body')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Open Palette' })).toBeInTheDocument()
+  })
+
+  it('moves focus to the rail button after collapsing and to the tab after expanding', async () => {
+    const user = userEvent.setup()
+    render(<Shell />)
+    await user.click(screen.getByRole('button', { name: 'Collapse left panel' }))
+    expect(screen.getByRole('button', { name: 'Open Palette' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Open Palette' }))
+    expect(screen.getByRole('tab', { name: 'Palette' })).toHaveFocus()
   })
 
   it('openLesson opens the lessons panel on the right', () => {

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import type { PanelRegion } from '@/core/shell/contributions'
 import { useShellStore } from '@/core/shell/shellStore'
 import { type ShellSource, useShellSource } from './shellSource'
@@ -11,10 +11,22 @@ const REGIONS: PanelRegion[] = ['left', 'right', 'bottom']
  *  - `openPanel(id)` without a region lands in `right`; if `id` belongs to another region, move it there.
  * Returns true when it changed the store.
  */
-export function reconcilePanels({ getPanels }: ShellSource): boolean {
+export function reconcilePanels(
+  { getPanels }: ShellSource,
+  prev?: Partial<Record<PanelRegion, string | null>>,
+): boolean {
   const state = useShellStore.getState()
   const open = { ...state.openPanels }
   let changed = false
+
+  // An id this source does not register (another source, a removed feature) is stale: forget it.
+  for (const region of REGIONS) {
+    const id = open[region]
+    if (id && !getPanels().some((p) => p.id === id)) {
+      open[region] = undefined
+      changed = true
+    }
+  }
 
   for (const region of REGIONS) {
     if (open[region] !== undefined) continue
@@ -31,7 +43,10 @@ export function reconcilePanels({ getPanels }: ShellSource): boolean {
     const owner = getPanels().find((p) => p.id === id)
     if (owner && owner.region !== region) {
       open[owner.region] = id
-      open[region] = null
+      // Put back what the wrongly targeted region showed before `openPanel(id)` landed there.
+      const before = prev?.[region]
+      const restorable = before && getPanels(region).some((p) => p.id === before)
+      open[region] = restorable ? before : before === undefined ? undefined : null
       changed = true
     }
   }
@@ -43,10 +58,11 @@ export function reconcilePanels({ getPanels }: ShellSource): boolean {
 /** Keeps panel state consistent for the lifetime of the shell. */
 export function usePanelReconciliation(): void {
   const source = useShellSource()
-  useEffect(() => {
+  // Layout effect: the default-open panels exist before the first paint.
+  useLayoutEffect(() => {
     reconcilePanels(source)
-    return useShellStore.subscribe(() => {
-      reconcilePanels(source)
+    return useShellStore.subscribe((_state, before) => {
+      reconcilePanels(source, before.openPanels)
     })
   }, [source])
 }

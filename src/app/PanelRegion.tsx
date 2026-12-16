@@ -1,8 +1,10 @@
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import type { PanelContribution, PanelRegion as Region } from '@/core/shell/contributions'
 import { useShellStore } from '@/core/shell/shellStore'
 import { cn, IconButton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui'
 import { ContributionBoundary } from './ContributionBoundary'
+import { requestFocus, takeFocusRequest } from './focusHandoff'
 import { PanelIcon } from './panelIcons'
 
 const REGION_LABEL: Record<Region, string> = { left: 'Left', right: 'Right', bottom: 'Bottom' }
@@ -19,10 +21,17 @@ export function PanelBody({
 }) {
   const openPanel = useShellStore((s) => s.openPanel)
   const closePanel = useShellStore((s) => s.closePanel)
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (takeFocusRequest('tabs', region)) {
+      root.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus()
+    }
+  }, [region])
   const CollapseIcon =
     region === 'left' ? ChevronLeft : region === 'right' ? ChevronRight : ChevronDown
   return (
     <section
+      ref={root}
       aria-label={`${REGION_LABEL[region]} panel`}
       data-region={region}
       className="flex size-full min-h-0 flex-col bg-surface"
@@ -48,7 +57,10 @@ export function PanelBody({
             label={`Collapse ${REGION_LABEL[region].toLowerCase()} panel`}
             icon={<CollapseIcon />}
             size="sm"
-            onClick={() => closePanel(region)}
+            onClick={() => {
+              requestFocus('rail', region)
+              closePanel(region)
+            }}
           />
         </div>
         {panels.map((p) => (
@@ -71,10 +83,19 @@ export function PanelBody({
 /** Thin strip shown while a region is collapsed: one button per panel reopens it. */
 export function PanelRail({ region, panels }: { region: Region; panels: PanelContribution[] }) {
   const openPanel = useShellStore((s) => s.openPanel)
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (takeFocusRequest('rail', region)) root.current?.querySelector('button')?.focus()
+  }, [region])
+  const open = (id: string) => {
+    requestFocus('tabs', region)
+    openPanel(id, region)
+  }
   const vertical = region !== 'bottom'
   const ExpandIcon = region === 'left' ? ChevronRight : region === 'right' ? ChevronLeft : ChevronUp
   return (
     <nav
+      ref={root}
       aria-label={`${REGION_LABEL[region]} panels (collapsed)`}
       data-region={region}
       data-collapsed
@@ -95,7 +116,7 @@ export function PanelRail({ region, panels }: { region: Region; panels: PanelCon
               key={p.id}
               label={`Open ${p.title}`}
               icon={<PanelIcon name={p.icon} />}
-              onClick={() => openPanel(p.id, region)}
+              onClick={() => open(p.id)}
             />
           ))}
         </>
@@ -104,7 +125,7 @@ export function PanelRail({ region, panels }: { region: Region; panels: PanelCon
           <button
             key={p.id}
             type="button"
-            onClick={() => openPanel(p.id, region)}
+            onClick={() => open(p.id)}
             className="focus-ring inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-fg-muted hover:bg-surface-hover hover:text-fg [&_svg]:size-4"
           >
             <PanelIcon name={p.icon} />
