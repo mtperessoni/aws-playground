@@ -60,6 +60,7 @@ Learning AWS architecture usually means paying for a real account, or staying wi
 ### The rules engine
 
 - **160 rules**, each with a documentation URL (10 are explicitly marked `assumed`), an explanation of what is wrong and why, and a link to the lesson section.
+- **32 best practices** on top of the AWS rules, from the Well-Architected Framework, Security Hub controls and the service guides: Multi-AZ, backups, encryption, HTTPS, private data tiers, access logs, dead-letter queues, Graviton and more. They never block. Each names its pillar and source, and a per-design level picks how strict to be: **Production** (every practice), **Essentials** (what matters at any size) or **Off**.
 - **A default-deny connection matrix**: an integration AWS does not support cannot be drawn.
 - A change is refused only when it *adds* a blocking problem, so a file you open with problems can still be edited towards a valid design.
 

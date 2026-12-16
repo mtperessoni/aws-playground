@@ -1,5 +1,6 @@
 import { type DesignBuilder, designBuilder } from '@/core/design/builder'
 import type { Design } from '@/core/design/schema'
+import { asSmallExample } from '@/core/rules/practices'
 import { LOCAL, NET } from './config'
 import { EDGE_TYPE } from './model'
 
@@ -195,4 +196,5 @@ const examples: Example[] = [
   },
 ]
 
-export default examples
+/** Examples open at the `essentials` best-practice level (`core/rules/practices.ts`). */
+export default examples.map(asSmallExample)

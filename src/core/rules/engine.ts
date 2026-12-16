@@ -1,5 +1,6 @@
 import { indexDesign } from '../design/design'
 import type { Design } from '../design/schema'
+import { bestPracticesOf, ruleApplies } from './practices'
 import { listRules } from './registry'
 import type { Finding, Rule } from './types'
 
@@ -12,12 +13,19 @@ function keyOf(ruleId: string, nodeIds: string[], edgeIds: string[], discriminat
   ].join('|')
 }
 
-/** Run every registered rule (or the given ones) over a design. */
+const RANK = { block: 0, warn: 1, advice: 2 } as const
+
+/**
+ * Run every registered rule (or the given ones) over a design. Best-practice rules run only when
+ * the design's best-practice level includes them (`practices.ts`).
+ */
 export function evaluateDesign(design: Design, rules: readonly Rule[] = listRules()): Finding[] {
   const index = indexDesign(design)
   const findings: Finding[] = []
   const seen = new Set<string>()
+  const setting = bestPracticesOf(design)
   for (const rule of rules) {
+    if (!ruleApplies(rule, setting)) continue
     for (const v of rule.evaluate({ design, index })) {
       const edgeIds = v.edgeIds ?? []
       const key = keyOf(rule.id, v.nodeIds, edgeIds, v.discriminator)
@@ -34,11 +42,15 @@ export function evaluateDesign(design: Design, rules: readonly Rule[] = listRule
         docUrl: rule.docUrl,
         assumed: rule.assumed ?? false,
         lesson: rule.lesson,
+        ...(rule.pillar ? { pillar: rule.pillar } : {}),
+        ...(rule.source ? { source: rule.source } : {}),
+        ...(rule.control ? { control: rule.control } : {}),
+        ...(rule.level ? { level: rule.level } : {}),
       })
     }
   }
-  // Blocks first, then warnings; stable inside each group.
-  return findings.sort((a, b) => Number(b.severity === 'block') - Number(a.severity === 'block'))
+  // Blocks first, then warnings, then advice; stable inside each group.
+  return findings.sort((a, b) => RANK[a.severity] - RANK[b.severity])
 }
 
 export interface ChangeVerdict {

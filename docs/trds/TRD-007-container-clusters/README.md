@@ -32,7 +32,7 @@ Category `containers`, phase `next`, icon key = id. Keys are a contract for simu
 
 | Id | Container | Parent | Config (default) |
 |---|---|---|---|
-| `eks-cluster` | yes | `vpc` | `subnetIds` ([]: every subnet of the VPC), `loadBalancerController` b (true), `nodeAutoscaler` `none`/`cluster-autoscaler`/`karpenter` (`cluster-autoscaler`) |
+| `eks-cluster` | yes | `vpc` | `subnetIds` ([]: every subnet of the VPC), `loadBalancerController` b (true), `nodeAutoscaler` `none`/`cluster-autoscaler`/`karpenter` (`cluster-autoscaler`), `privateEndpointOnly` b (false: the API is also public, the EKS default) |
 | `eks-node-group` | no | `eks-cluster` | `subnetIds` ([]: the private subnets, else every subnet), `instanceType` s (`m5.large`, a row of `services/instanceTypes.ts`), `capacityType` `on-demand`/`spot`, `minSize` 1, `desiredSize` 2, `maxSize` 4 |
 | `fargate-profile` | no | `eks-cluster` | `subnetIds` ([]: the private subnets only), `namespace` s (`default`, `*` and `?` wildcards), `labels` s (`app=web,tier=front`, empty = any) |
 | `ecs-cluster` | yes | `vpc` | `subnetIds` (EC2 container instances), `launchType` `FARGATE`/`EC2`/`BOTH` (`FARGATE`; observability reads it), `ec2InstanceType` (`m5.large`), `ec2MinSize` 1, `ec2DesiredSize` 2, `ec2MaxSize` 4 |

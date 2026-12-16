@@ -92,6 +92,7 @@ interface Spec {
   req: string
   lesson: LessonRef
   assumed?: boolean
+  pillar?: Rule['pillar']
   evaluate: (ctx: RuleContext) => Violation[]
 }
 
@@ -604,6 +605,7 @@ const noReadiness = rule({
   id: 'wl.probe.no-readiness',
   title: 'Pods behind a Service have a readiness probe',
   severity: 'warn',
+  pillar: 'reliability',
   docUrl: DOC.probes,
   req: 'REQ-008.7',
   lesson: lesson(LESSON_IDS.probes),

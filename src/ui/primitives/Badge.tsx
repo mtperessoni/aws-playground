@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from 'class-variance-authority'
-import { Info, OctagonX, TriangleAlert } from 'lucide-react'
+import { Info, Lightbulb, OctagonX, TriangleAlert } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '../cn'
 
@@ -39,22 +39,26 @@ export function Badge({ tone, size, icon, className, children, ...props }: Badge
   )
 }
 
-/** Rule severities plus `info` for notes that are not rule results. */
-export type SeverityLevel = 'block' | 'warn' | 'info'
+/** Rule severities (`advice` is a best practice) plus `info` for notes that are not rule results. */
+export type SeverityLevel = 'block' | 'warn' | 'advice' | 'info'
 
 const SEVERITY = {
   block: { tone: 'fail', label: 'Blocked', Icon: OctagonX },
   warn: { tone: 'warn', label: 'Warning', Icon: TriangleAlert },
+  advice: { tone: 'brand', label: 'Best practice', Icon: Lightbulb },
   info: { tone: 'info', label: 'Info', Icon: Info },
 } as const
 
 export interface SeverityBadgeProps extends Omit<BadgeProps, 'tone' | 'icon'> {
   severity: SeverityLevel
-  /** Override the default text (`Blocked`, `Warning`, `Info`). */
+  /** Override the default text (`Blocked`, `Warning`, `Best practice`, `Info`). */
   label?: string
 }
 
-/** Rule severity: `block` = AWS rejects it, `warn` = AWS allows it but advises against, `info` = a note. */
+/**
+ * Rule severity: `block` = AWS rejects it, `warn` = AWS allows it but advises against,
+ * `advice` = an AWS best practice not followed yet, `info` = a note.
+ */
 export function SeverityBadge({ severity, label, children, ...props }: SeverityBadgeProps) {
   const { tone, label: defaultLabel, Icon } = SEVERITY[severity]
   return (

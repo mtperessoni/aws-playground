@@ -12,6 +12,8 @@ export interface ViolationItemProps {
   why?: ReactNode
   /** Name of the component or edge it is about: "web-1". */
   subject?: string
+  /** Small labels under the subject, e.g. the pillar and the source of a best practice. */
+  tags?: ReactNode
   lesson?: LessonRef
   onOpenLesson?: (lesson: LessonRef) => void
   docUrl?: string
@@ -33,6 +35,7 @@ export function ViolationItem({
   what,
   why,
   subject,
+  tags,
   lesson,
   onOpenLesson,
   docUrl,
@@ -70,6 +73,7 @@ export function ViolationItem({
                 {subject}
               </span>
             ) : null}
+            {tags ? <span className="mt-1 flex flex-wrap gap-1">{tags}</span> : null}
           </span>
         </button>
         {hasDetail ? (

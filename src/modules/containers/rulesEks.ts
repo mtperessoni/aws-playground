@@ -211,6 +211,7 @@ const nodeGroupPublic: Rule = {
   id: 'ctr.eks.nodegroup.public-subnet',
   title: 'Nodes belong in private subnets',
   severity: 'warn',
+  pillar: 'security',
   docUrl: EKS_VPC_DOC,
   req: 'REQ-007.2',
   lesson: { lessonId: 'eks-node-group', section: 'common-mistakes' },

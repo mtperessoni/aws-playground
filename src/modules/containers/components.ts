@@ -58,11 +58,13 @@ const eksCluster: ComponentDefinition = {
     subnetIds: [],
     loadBalancerController: true,
     nodeAutoscaler: 'cluster-autoscaler',
+    privateEndpointOnly: false,
   },
   configSchema: schema({
     subnetIds: idListSchema,
     loadBalancerController: z.boolean(),
     nodeAutoscaler: z.enum(NODE_AUTOSCALERS),
+    privateEndpointOnly: z.boolean().optional(),
   }),
   settings: [
     subnetIdsField(
@@ -83,6 +85,12 @@ const eksCluster: ComponentDefinition = {
         { value: 'cluster-autoscaler', label: 'Cluster Autoscaler' },
         { value: 'karpenter', label: 'Karpenter' },
       ],
+    },
+    {
+      kind: 'switch',
+      key: 'privateEndpointOnly',
+      label: 'Private API endpoint only',
+      help: 'The Kubernetes API answers only inside the VPC. Off: it is also reachable from the internet, the EKS default.',
     },
   ],
   phase: 'next',

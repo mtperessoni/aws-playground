@@ -28,7 +28,18 @@ export default defineTemplate({
       id: 'site-bucket',
       parent: reg,
       name: 'site-assets',
-      config: { storageClass: 'STANDARD', versioning: false, staticWebsite: false },
+      config: {
+        storageClass: 'STANDARD',
+        versioning: true,
+        staticWebsite: false,
+        accessLogsBucketId: 'site-logs',
+      },
+    })
+    b.node('s3', {
+      id: 'site-logs',
+      parent: reg,
+      name: 'site-logs',
+      config: { storageClass: 'STANDARD', versioning: true, staticWebsite: false },
     })
     b.edge(users, dns, { id: 'e-users-dns' })
     b.edge(dns, cdn, { id: 'e-dns-cdn' })

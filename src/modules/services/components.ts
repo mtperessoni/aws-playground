@@ -39,6 +39,21 @@ const instanceTypeField: SettingField = {
   options: INSTANCE_TYPE_OPTIONS,
 }
 
+const ebsEncryptedField: SettingField = {
+  kind: 'switch',
+  key: 'ebsEncrypted',
+  label: 'Encrypt EBS volumes',
+  help: 'Encrypts the root volume with an AWS KMS key. Off unless the account turns on encryption by default.',
+}
+
+const accessLogsField = (help: string): SettingField => ({
+  kind: 'node-refs',
+  key: 'accessLogsBucketId',
+  label: 'Access logs bucket',
+  help,
+  nodeTypes: ['s3'],
+})
+
 function service(
   def: Omit<ComponentDefinition, 'container' | 'defaultSize' | 'phase' | 'icon'> & {
     icon?: string
@@ -58,10 +73,11 @@ const ec2 = service({
   label: 'EC2 instance',
   aliases: ['server', 'virtual machine', 'vm', 'instance'],
   summary: 'A virtual server launched into one subnet of a VPC.',
-  defaultConfig: { instanceType: 't3.micro', associatePublicIp: false },
+  defaultConfig: { instanceType: 't3.micro', associatePublicIp: false, ebsEncrypted: true },
   configSchema: schema({
     instanceType: z.string().min(1),
     associatePublicIp: z.boolean(),
+    ebsEncrypted: z.boolean().optional(),
   }),
   settings: [
     instanceTypeField,
@@ -71,6 +87,7 @@ const ec2 = service({
       label: 'Public IPv4 address',
       help: 'Gives the instance a public address; it still needs a route to an internet gateway.',
     },
+    ebsEncryptedField,
   ],
 })
 
@@ -90,6 +107,7 @@ const autoScalingGroup = service({
     healthCheckType: 'elb',
     scalingMetric: 'cpu',
     targetValue: 60,
+    ebsEncrypted: true,
   },
   configSchema: z
     .looseObject({
@@ -102,6 +120,7 @@ const autoScalingGroup = service({
       healthCheckType: z.enum(['ec2', 'elb']),
       scalingMetric: z.enum(['none', 'cpu', 'requests-per-target']),
       targetValue: z.number().positive(),
+      ebsEncrypted: z.boolean().optional(),
     })
     .refine((c) => c.minSize <= c.desiredCapacity && c.desiredCapacity <= c.maxSize, {
       message: 'Desired capacity must be between the minimum and maximum size',
@@ -145,6 +164,7 @@ const autoScalingGroup = service({
       min: 1,
       visibleWhen: (c) => c.scalingMetric !== 'none',
     },
+    ebsEncryptedField,
   ],
 })
 
@@ -160,6 +180,9 @@ const alb = service({
     listenerProtocol: 'HTTPS',
     listenerPort: 443,
     idleTimeoutSeconds: 60,
+    deletionProtection: false,
+    dropInvalidHeaders: false,
+    accessLogsBucketId: '',
   },
   configSchema: schema({
     scheme: z.enum(['internet-facing', 'internal']),
@@ -167,6 +190,9 @@ const alb = service({
     listenerProtocol: z.enum(['HTTP', 'HTTPS']),
     listenerPort: z.number().int().min(1).max(65535),
     idleTimeoutSeconds: z.number().int().min(1).max(4000),
+    deletionProtection: z.boolean().optional(),
+    dropInvalidHeaders: z.boolean().optional(),
+    accessLogsBucketId: z.string().optional(),
   }),
   settings: [
     { kind: 'select', key: 'scheme', label: 'Scheme', options: SCHEMES },
@@ -189,6 +215,19 @@ const alb = service({
       min: 1,
       max: 4000,
     },
+    {
+      kind: 'switch',
+      key: 'deletionProtection',
+      label: 'Deletion protection',
+      help: 'The load balancer cannot be deleted until you turn this off.',
+    },
+    {
+      kind: 'switch',
+      key: 'dropInvalidHeaders',
+      label: 'Drop invalid header fields',
+      help: 'Removes HTTP headers with invalid names before the request reaches the targets.',
+    },
+    accessLogsField('An S3 bucket of the design that receives one log line per request.'),
   ],
 })
 
@@ -321,6 +360,8 @@ const rds = service({
     publiclyAccessible: false,
     subnetIds: [],
     standbySubnetId: '',
+    backupRetentionDays: 7,
+    deletionProtection: false,
   },
   configSchema: schema({
     engine: z.enum(['postgres', 'mysql', 'mariadb']),
@@ -330,6 +371,8 @@ const rds = service({
     publiclyAccessible: z.boolean(),
     subnetIds: idListSchema,
     standbySubnetId: z.string(),
+    backupRetentionDays: z.number().int().min(0).max(35).optional(),
+    deletionProtection: z.boolean().optional(),
   }),
   settings: [
     { kind: 'select', key: 'engine', label: 'Engine', options: RDS_ENGINES },
@@ -367,6 +410,22 @@ const rds = service({
       help: 'Every subnet of the DB subnet group must then be public.',
     },
     subnetIdsField('DB subnet group: subnets over at least two AZs. Empty: every subnet.'),
+    {
+      kind: 'number',
+      key: 'backupRetentionDays',
+      label: 'Backup retention',
+      unit: 'days',
+      help: 'Automated backups and point-in-time restore. 0 turns them off.',
+      min: 0,
+      max: 35,
+      step: 1,
+    },
+    {
+      kind: 'switch',
+      key: 'deletionProtection',
+      label: 'Deletion protection',
+      help: 'The database cannot be deleted until you turn this off.',
+    },
   ],
 })
 
@@ -421,12 +480,14 @@ const dynamodb = service({
     readCapacityUnits: 5,
     writeCapacityUnits: 5,
     streamEnabled: false,
+    pointInTimeRecovery: false,
   },
   configSchema: schema({
     billingMode: z.enum(['on-demand', 'provisioned']),
     readCapacityUnits: z.number().int().min(1),
     writeCapacityUnits: z.number().int().min(1),
     streamEnabled: z.boolean(),
+    pointInTimeRecovery: z.boolean().optional(),
   }),
   settings: [
     {
@@ -460,6 +521,12 @@ const dynamodb = service({
       label: 'DynamoDB Streams',
       help: 'Lets a Lambda function react to item changes.',
     },
+    {
+      kind: 'switch',
+      key: 'pointInTimeRecovery',
+      label: 'Point-in-time recovery',
+      help: 'Continuous backups: restore the table to any second of the last 35 days.',
+    },
   ],
 })
 
@@ -469,11 +536,17 @@ const s3 = service({
   label: 'S3 bucket',
   aliases: ['bucket', 'object storage', 'storage', 'static website'],
   summary: 'Regional object storage. A bucket lives in a Region, never in a VPC.',
-  defaultConfig: { storageClass: 'STANDARD', versioning: false, staticWebsite: false },
+  defaultConfig: {
+    storageClass: 'STANDARD',
+    versioning: false,
+    staticWebsite: false,
+    accessLogsBucketId: '',
+  },
   configSchema: schema({
     storageClass: z.enum(['STANDARD', 'STANDARD_IA', 'INTELLIGENT_TIERING', 'GLACIER_IR']),
     versioning: z.boolean(),
     staticWebsite: z.boolean(),
+    accessLogsBucketId: z.string().optional(),
   }),
   settings: [
     {
@@ -494,6 +567,9 @@ const s3 = service({
       label: 'Static website hosting',
       help: 'Needed for a Route 53 alias to the bucket.',
     },
+    accessLogsField(
+      'Another S3 bucket of the design that receives the server access logs of this one.',
+    ),
   ],
 })
 

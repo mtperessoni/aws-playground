@@ -95,19 +95,21 @@ Keys are stable: never rename or remove one; add with a default. Unknown keys su
 
 | Component | Keys (default) |
 |---|---|
-| `ec2` | `instanceType` s (`t3.micro`, a row of `instanceTypes.ts`), `associatePublicIp` b (false) |
-| `auto-scaling-group` | `subnetIds` ids ([]), `instanceType` s (`t3.micro`), `minSize` n (1), `maxSize` n (4), `desiredCapacity` n (2), `associatePublicIp` b (false), `healthCheckType` `ec2`/`elb` (`elb`), `scalingMetric` `none`/`cpu`/`requests-per-target` (`cpu`), `targetValue` n (60) |
-| `alb` | `scheme` `internet-facing`/`internal` (`internet-facing`), `subnetIds` ids ([]), `listenerProtocol` `HTTP`/`HTTPS` (`HTTPS`), `listenerPort` n (443), `idleTimeoutSeconds` n (60) |
+| `ec2` | `instanceType` s (`t3.micro`, a row of `instanceTypes.ts`), `associatePublicIp` b (false), `ebsEncrypted` b (true) |
+| `auto-scaling-group` | `subnetIds` ids ([]), `instanceType` s (`t3.micro`), `minSize` n (1), `maxSize` n (4), `desiredCapacity` n (2), `associatePublicIp` b (false), `healthCheckType` `ec2`/`elb` (`elb`), `scalingMetric` `none`/`cpu`/`requests-per-target` (`cpu`), `targetValue` n (60), `ebsEncrypted` b (true) |
+| `alb` | `scheme` `internet-facing`/`internal` (`internet-facing`), `subnetIds` ids ([]), `listenerProtocol` `HTTP`/`HTTPS` (`HTTPS`), `listenerPort` n (443), `idleTimeoutSeconds` n (60), `deletionProtection` b (false), `dropInvalidHeaders` b (false), `accessLogsBucketId` s ('' = no access logs; an `s3` node id) |
 | `nlb` | `scheme`, `subnetIds`, `listenerProtocol` `TCP`/`UDP`/`TLS` (`TCP`), `listenerPort` n (443), `crossZone` b (false) |
 | `lambda` | `runtime` s (`nodejs22.x`), `architecture` `x86_64`/`arm64`, `memoryMb` n (128), `timeoutSeconds` n (3), `provisionedConcurrency` n (0), `subnetIds` ids ([]), `securityGroupIds` ids ([]) |
-| `rds` | `engine` `postgres`/`mysql`/`mariadb` (`postgres`), `instanceClass` s (`db.t3.micro`), `storageGb` n (20), `multiAz` b (false), `publiclyAccessible` b (false), `subnetIds` ids ([]; the DB subnet group), `standbySubnetId` s ('' = RDS chooses) |
+| `rds` | `engine` `postgres`/`mysql`/`mariadb` (`postgres`), `instanceClass` s (`db.t3.micro`), `storageGb` n (20), `multiAz` b (false), `publiclyAccessible` b (false), `subnetIds` ids ([]; the DB subnet group), `standbySubnetId` s ('' = RDS chooses), `backupRetentionDays` n (7; 0 turns automated backups off), `deletionProtection` b (false) |
 | `elasticache` | `engine` `valkey`/`redis`/`memcached` (`valkey`), `nodeType` s (`cache.t3.micro`), `nodeCount` n (1), `subnetIds` ids ([]) |
-| `dynamodb` | `billingMode` `on-demand`/`provisioned`, `readCapacityUnits` n (5), `writeCapacityUnits` n (5), `streamEnabled` b (false) |
-| `s3` | `storageClass` (`STANDARD`), `versioning` b (false), `staticWebsite` b (false) |
+| `dynamodb` | `billingMode` `on-demand`/`provisioned`, `readCapacityUnits` n (5), `writeCapacityUnits` n (5), `streamEnabled` b (false), `pointInTimeRecovery` b (false) |
+| `s3` | `storageClass` (`STANDARD`), `versioning` b (false), `staticWebsite` b (false), `accessLogsBucketId` s ('' = no server access logs; another `s3` node id) |
 | `sqs` | `queueType` `standard`/`fifo`, `visibilityTimeoutSeconds` n (30), `messageRetentionSeconds` n (345600), `delaySeconds` n (0) |
 | `api-gateway` | `apiType` `rest`/`http`, `endpointType` `regional`/`edge-optimized`, `customDomain` s (''), `vpcLink` b (false), `throttleRateLimit` n (10000), `throttleBurstLimit` n (5000) |
 | `cloudfront` | `vpcOrigin` b (false), `priceClass` (`PriceClass_All`), `defaultTtlSeconds` n (86400), `viewerProtocolPolicy` (`redirect-to-https`), `alternateDomain` s ('') |
 | `route53` | `zoneName` s (`example.com`), `zoneType` `public`/`private`, `routingPolicy` (`simple`), `ttlSeconds` n (60) |
+
+The value in brackets is what a new node gets. The keys added for the best practices (`ebsEncrypted`, `deletionProtection`, `dropInvalidHeaders`, `accessLogsBucketId`, `backupRetentionDays`, `pointInTimeRecovery`) read, when a saved file lacks them, as what AWS does when nothing is set: unencrypted EBS, no protection, no logs, 1 day of RDS backups, no point-in-time recovery. The rules and Terraform agree on that ([best-practices.md](best-practices.md) section 4).
 
 Palette categories: `compute` (ec2, auto-scaling-group, lambda), `data` (rds, elasticache, dynamodb, s3), `messaging` (sqs), `edge` (alb, nlb, api-gateway, cloudfront, route53). Icon key equals the component id.
 

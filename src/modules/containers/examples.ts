@@ -1,5 +1,6 @@
 import { designBuilder } from '@/core/design/builder'
 import type { Design } from '@/core/design/schema'
+import { asSmallExample } from '@/core/rules/practices'
 import { CTR } from './ids'
 
 /** A minimal valid design for one component, offered by the "Try it" button (PRD-005). */
@@ -170,4 +171,5 @@ const examples: Example[] = [
   },
 ]
 
-export default examples
+/** Examples open at the `essentials` best-practice level (`core/rules/practices.ts`). */
+export default examples.map(asSmallExample)

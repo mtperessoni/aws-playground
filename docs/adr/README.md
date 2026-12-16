@@ -21,3 +21,4 @@ Format: context, decision, consequences, alternatives. Status `accepted` unless 
 | [0015](0015-canvas-architecture.md) | The design store is the truth; React Flow is a controlled view; drops are validated by the rules engine |
 | [0012](0012-container-clusters.md) | EKS and ECS as rules over the VPC; pod IP accounting |
 | [0013](0013-workload-model.md) | Workload objects live in `design.extensions.workloads`; manifests validated against Kubernetes schemas |
+| [0016](0016-best-practices.md) | AWS best practices are `advice` rules, filtered by a level saved in the design |

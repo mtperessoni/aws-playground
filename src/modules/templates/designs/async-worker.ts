@@ -41,7 +41,7 @@ export default defineTemplate({
       id: 'results',
       parent: reg,
       name: 'job-results',
-      config: { billingMode: 'on-demand' },
+      config: { billingMode: 'on-demand', pointInTimeRecovery: true },
     })
     b.edge(users, api, { id: 'e-users-api' })
     b.edge(api, queue, { id: 'e-api-jobs' })

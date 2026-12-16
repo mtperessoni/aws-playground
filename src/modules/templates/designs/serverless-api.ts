@@ -30,7 +30,7 @@ export default defineTemplate({
       id: 'orders',
       parent: reg,
       name: 'orders',
-      config: { billingMode: 'on-demand' },
+      config: { billingMode: 'on-demand', pointInTimeRecovery: true },
     })
     b.edge(users, api, { id: 'e-users-api' })
     b.edge(api, fn, { id: 'e-api-handler' })

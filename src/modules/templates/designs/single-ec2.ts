@@ -34,6 +34,9 @@ export default defineTemplate({
     })
     attach(b, web, sg)
     b.edge(users, web, { id: 'e-users-web', config: { port: 443 } })
+    // A first, deliberately small design: it follows the practices that matter at any size. The
+    // production ones (no single point of failure, telemetry) are what the next step adds.
+    b.extension('bestPractices', { level: 'essentials' })
     return b.build()
   },
   tour: [

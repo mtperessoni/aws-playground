@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { canReach } from '@/modules/network/reachability'
+import { isAgentId } from '@/modules/observability/ids'
 import { allTemplates } from './testkit'
 
 /**
@@ -26,6 +27,8 @@ describe('REQ-006.3 the network of every template carries its traffic edges', ()
       const from = byId.get(e.source)
       const to = byId.get(e.target)
       if (!from || !to) continue
+      // An agent's "installed on" edge says where it runs; it is not a network path.
+      if (isAgentId(from.type)) continue
       if (!inVpc(to.id) || (from.type !== 'clients' && !inVpc(from.id))) continue
       const port = typeof e.config.port === 'number' ? e.config.port : undefined
       const result = canReach(design, from.id, to.id, port ? { port, protocol: 'tcp' } : undefined)

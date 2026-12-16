@@ -44,10 +44,10 @@ export function newDesign(): void {
   })
 }
 
-/** How many problems (blocking rules and warnings) a design has, for the "opened with" notice. */
+/** How many problems (blocking rules and warnings, not advice) a design has, for the "opened with" notice. */
 export function countProblems(design: Design): number {
   try {
-    return evaluateDesign(design).length
+    return evaluateDesign(design).filter((f) => f.severity !== 'advice').length
   } catch {
     return 0
   }

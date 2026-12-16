@@ -6,6 +6,8 @@ status: draft · owner: Matheus · reviewed: 2026-12-16 · PRD: ../../product/pr
 
 Part A is the engine every module uses (`src/core/rules`, `src/core/reachability.ts`). Part B is what the `network` module (`src/modules/network`) built on it, with the data conventions that templates, simulation and Terraform read.
 
+The best-practice advice rules and the per-design level are in [best-practices.md](best-practices.md).
+
 ---
 
 # Part A. The engine
@@ -77,6 +79,7 @@ Checklist: a real `docs.aws.amazon.com` URL fetched and read (not remembered), a
 | AWS accepts it but it does nothing or cannot work (a NAT gateway in a private subnet, a gateway endpoint with no route table) | `warn` |
 | The design is unfinished (a peering with one VPC) | `warn` |
 | A number is our own assumption | the rule carries `assumed: true` and says so in `why` |
+| AWS accepts it and nothing breaks, but an AWS best practice (Well-Architected, a Security Hub control, a service guide) advises otherwise (single-AZ database, no backups, no access logs) | `advice`, with `pillar`, `source` and `level`; never blocks, never counts as a problem ([best-practices.md](best-practices.md), ADR-0016) |
 
 ## A6. Reachability contract
 

@@ -33,6 +33,9 @@ const NEXT_STEPS: Record<string, NextStepReasons> = {
         'Each tier gets its own firewall: only the load balancer may reach the servers, and only the servers may reach the data.',
       'route-table':
         'Each private subnet needs its own route table that sends outbound traffic to the NAT gateway of its own zone.',
+      'agent-cloudwatch':
+        'The CloudWatch agent on every server sends its logs and its memory and disk metrics, so you see a failing server before your users do.',
+      s3: 'An S3 bucket keeps the access logs of the load balancer: one line per request, for investigating incidents later.',
     },
     removed: {
       ec2: 'The single instance is replaced by the Auto Scaling group, which launches identical instances for you.',
@@ -66,6 +69,9 @@ const NEXT_STEPS: Record<string, NextStepReasons> = {
       'route-table': 'With no subnets there are no routes to maintain.',
       'security-group':
         'Access is controlled with IAM and API Gateway settings instead of network firewalls.',
+      'agent-cloudwatch':
+        'Lambda sends its logs and metrics to CloudWatch by itself, so there is no agent to install.',
+      s3: 'API Gateway and Lambda log to CloudWatch, so there is no access log bucket to keep.',
     },
   },
   'serverless-api>static-site': {

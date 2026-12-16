@@ -468,5 +468,20 @@ terraform validate
 
 Reading the code is the point. Review what \`terraform plan\` would create, and what it would
 cost, in an account you control before you ever run \`terraform apply\`.
+${teardownNote(design)}`
+}
+
+/** Deletion protection makes `terraform destroy` fail, so the README says how to turn it off first. */
+function teardownNote(design: Design): string {
+  const names = design.nodes
+    .filter((n) => n.config.deletionProtection === true)
+    .map((n) => `\`${oneLine(n.name || n.id)}\``)
+  if (names.length === 0) return ''
+  return `
+## Tear it down
+
+Deletion protection is on for ${names.join(', ')}. \`terraform destroy\` fails on those resources
+until you turn it off: set \`enable_deletion_protection\` (load balancer) or
+\`deletion_protection\` (database) to \`false\`, run \`terraform apply\`, then destroy.
 `
 }

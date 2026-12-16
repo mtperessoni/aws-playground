@@ -86,7 +86,14 @@ const eksCluster: TerraformMapper = {
           depends_on: attachments(role.blocks),
           tags: ctx.tags(),
         },
-        [nested('vpc_config', { subnet_ids: subnetRefs(ctx, subnets) })],
+        [
+          nested('vpc_config', {
+            subnet_ids: subnetRefs(ctx, subnets),
+            // Nodes and pods reach the API inside the VPC; the public endpoint is the EKS default.
+            endpoint_private_access: bool(true),
+            endpoint_public_access: bool(!cfgBool(ctx.node, 'privateEndpointOnly', false)),
+          }),
+        ],
       ),
       outputBlock(
         ctx.name(ctx.node.id, 'name'),

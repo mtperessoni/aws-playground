@@ -1,8 +1,31 @@
 import type { DesignIndex } from '../design/design'
 import type { Design } from '../design/schema'
 
-/** `block`: AWS rejects it. `warn`: AWS allows it but its guidance advises against it. */
-export type Severity = 'block' | 'warn'
+/**
+ * `block`: AWS rejects it. `warn`: AWS allows it but its guidance advises against it.
+ * `advice`: a published AWS best practice the design does not follow yet. Advice never refuses a
+ * change, never stops an export and only shows when the design's best-practice level asks for it.
+ */
+export type Severity = 'block' | 'warn' | 'advice'
+
+/** The six pillars of the AWS Well-Architected Framework. */
+export type Pillar =
+  'security' | 'reliability' | 'performance' | 'cost' | 'operational-excellence' | 'sustainability'
+
+/**
+ * Where a best practice is published: the Well-Architected Framework (and its lenses), a control
+ * of the Security Hub Foundational Security Best Practices standard, a service's own guide, or a
+ * Trusted Advisor check.
+ */
+export type PracticeSource =
+  'well-architected' | 'security-hub' | 'service-guide' | 'trusted-advisor'
+
+/**
+ * The smallest best-practice level a rule belongs to. `essentials` holds what matters at any size
+ * (security, backups, mistakes that cost nothing to avoid); `production` adds high availability,
+ * telemetry and protections a small or throwaway environment can skip.
+ */
+export type PracticeLevel = 'essentials' | 'production'
 
 export type LessonSection =
   | 'what-it-is'
@@ -54,6 +77,11 @@ export interface Finding extends Omit<Violation, 'severity' | 'edgeIds' | 'discr
   docUrl: string
   assumed: boolean
   lesson?: LessonRef
+  pillar?: Pillar
+  source?: PracticeSource
+  /** For a Security Hub control: its id, e.g. `RDS.5`. */
+  control?: string
+  level?: PracticeLevel
 }
 
 export interface RuleContext {
@@ -74,6 +102,17 @@ export interface Rule {
   /** Requirement implemented, e.g. `REQ-002.1`. */
   req?: string
   lesson?: LessonRef
+  /** The Well-Architected pillar a best practice serves. Set on every `advice` rule. */
+  pillar?: Pillar
+  /** Where the best practice is published. Set on every `advice` rule. */
+  source?: PracticeSource
+  /** The Security Hub control id when `source` is `security-hub`, e.g. `RDS.5`. */
+  control?: string
+  /**
+   * The best-practice level the rule belongs to. A rule with a level runs only when the design's
+   * level includes it (`core/rules/practices.ts`); a rule without one always runs.
+   */
+  level?: PracticeLevel
   /** Pure and fast: runs on every proposed change. Return no violations when the design is fine. */
   evaluate(ctx: RuleContext): Violation[]
 }

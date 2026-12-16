@@ -25,6 +25,7 @@ export interface ExplanationBlockProps extends Omit<ComponentProps<'section'>, '
 const BAR: Record<SeverityLevel, string> = {
   block: 'border-l-fail-indicator',
   warn: 'border-l-warn-indicator',
+  advice: 'border-l-primary',
   info: 'border-l-info-indicator',
 }
 

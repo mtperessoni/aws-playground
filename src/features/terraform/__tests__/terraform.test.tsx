@@ -108,7 +108,7 @@ describe('REQ-010.1 the dialog exports a zip of Terraform', () => {
     expect(row('region')).toHaveTextContent('us-east-1')
     expect(row('web_vpc_cidr_block')).toHaveTextContent('10.0.0.0/16')
     expect(row('public_a_cidr_block')).toHaveTextContent('10.0.1.0/24')
-    expect(row('web_fleet_instance_type')).toHaveTextContent('t3.micro')
+    expect(row('web_fleet_instance_type')).toHaveTextContent('t4g.micro')
   })
 
   it('REQ-010.1 Download .zip builds the zip of this design and starts the download', async () => {

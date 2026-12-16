@@ -45,7 +45,8 @@ export function exportDesign(design: Design, options: ExportOptions = {}): Expor
 
   const findings = evaluateDesign(design, options.rules)
   const violations = findings.filter((f) => f.severity === 'block')
-  const warnings = findings.filter((f) => f.severity !== 'block')
+  // Best-practice advice never stops an export and is not an export warning.
+  const warnings = findings.filter((f) => f.severity === 'warn')
   if (violations.length > 0) return refused({ violations, warnings })
 
   const generated = generateTerraform(design, options.mappers ?? listTerraformMappers())

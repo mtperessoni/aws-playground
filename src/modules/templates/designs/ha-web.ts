@@ -72,7 +72,16 @@ export default defineTemplate({
         subnetIds: [pubA, pubB],
         listenerProtocol: 'HTTPS',
         listenerPort: 443,
+        deletionProtection: true,
+        dropInvalidHeaders: true,
+        accessLogsBucketId: 'access-logs',
       },
+    })
+    b.node('s3', {
+      id: 'access-logs',
+      parent: reg,
+      name: 'access-logs',
+      config: { storageClass: 'STANDARD', versioning: true, staticWebsite: false },
     })
     const fleet = b.node('auto-scaling-group', {
       id: 'web-fleet',
@@ -80,7 +89,7 @@ export default defineTemplate({
       name: 'web-fleet',
       config: {
         subnetIds: [privA, privB],
-        instanceType: 't3.micro',
+        instanceType: 't4g.micro',
         minSize: 2,
         desiredCapacity: 2,
         maxSize: 10,
@@ -110,8 +119,15 @@ export default defineTemplate({
         multiAz: true,
         subnetIds: [privA, privB],
         standbySubnetId: privB,
+        deletionProtection: true,
       },
     })
+    const agent = b.node('agent-cloudwatch', {
+      id: 'cw-agent',
+      parent: net,
+      name: 'CloudWatch agent',
+    })
+    b.edge(agent, fleet, { id: 'e-agent-fleet', name: 'installed on' })
 
     attach(b, alb, sgAlb)
     attach(b, fleet, sgApp)

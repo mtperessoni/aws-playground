@@ -102,6 +102,23 @@ function instanceTypeVariable(
   })
 }
 
+/** The S3 bucket of the design a load balancer or a bucket sends its access logs to, if any. */
+function accessLogsBucket(ctx: MapContext): DesignNode | undefined {
+  const id = cfgString(ctx.node, 'accessLogsBucketId', '').trim()
+  const target = id ? ctx.index.node(id) : undefined
+  return target?.type === 's3' && target.id !== ctx.node.id ? target : undefined
+}
+
+/** Load balancers and buckets that send their access logs to this bucket. */
+function accessLogSenders(ctx: MapContext): DesignNode[] {
+  return ctx.design.nodes.filter(
+    (n) =>
+      (n.type === 'alb' || n.type === 's3') &&
+      n.id !== ctx.node.id &&
+      cfgString(n, 'accessLogsBucketId', '').trim() === ctx.node.id,
+  )
+}
+
 /** The latest Amazon Linux 2023 image of the instance type's architecture. */
 function amiData(ctx: MapContext, instanceType: string): { block: TfBlock; id: HclExpr } {
   const arch = getInstanceType(instanceType)?.arch ?? 'x86_64'
@@ -193,6 +210,10 @@ const ec2: TerraformMapper = {
             http_tokens: str('required'),
             http_endpoint: str('enabled'),
           }),
+          // A file without the key reads as unencrypted: what AWS does when nothing asks for it.
+          ...(cfgBool(ctx.node, 'ebsEncrypted', false)
+            ? [nested('root_block_device', { encrypted: bool(true) })]
+            : []),
         ],
       ),
     ]
@@ -242,6 +263,13 @@ const autoScalingGroup: TerraformMapper = {
             http_tokens: str('required'),
             http_endpoint: str('enabled'),
           }),
+          ...(cfgBool(ctx.node, 'ebsEncrypted', false)
+            ? [
+                nested('block_device_mappings', { device_name: str('/dev/xvda') }, [
+                  nested('ebs', { encrypted: bool(true) }),
+                ]),
+              ]
+            : []),
           nested('tag_specifications', {
             resource_type: str('instance'),
             tags: ctx.tags(),
@@ -444,19 +472,41 @@ function loadBalancer(kind: 'application' | 'network'): TerraformMapper['map'] {
     const targetPort = kind === 'application' ? 80 : port
     const targetProtocol = kind === 'application' ? 'HTTP' : protocol === 'UDP' ? 'UDP' : 'TCP'
 
+    const application = kind === 'application'
+    const logBucket = application ? accessLogsBucket(ctx) : undefined
     const blocks: TfBlock[] = [
-      resource('aws_lb', ctx.name(), {
-        load_balancer_type: str(kind),
-        internal: bool(internal),
-        subnets: subnetRefs(ctx, subnets),
-        security_groups:
-          kind === 'application' ? list(...securityGroupRefs(ctx, ctx.node.id)) : undefined,
-        idle_timeout:
-          kind === 'application' ? num(cfgNumber(ctx.node, 'idleTimeoutSeconds', 60)) : undefined,
-        enable_cross_zone_load_balancing:
-          kind === 'network' ? bool(cfgBool(ctx.node, 'crossZone', false)) : undefined,
-        tags: ctx.tags(),
-      }),
+      resource(
+        'aws_lb',
+        ctx.name(),
+        {
+          load_balancer_type: str(kind),
+          internal: bool(internal),
+          subnets: subnetRefs(ctx, subnets),
+          security_groups: application ? list(...securityGroupRefs(ctx, ctx.node.id)) : undefined,
+          idle_timeout: application
+            ? num(cfgNumber(ctx.node, 'idleTimeoutSeconds', 60))
+            : undefined,
+          enable_cross_zone_load_balancing:
+            kind === 'network' ? bool(cfgBool(ctx.node, 'crossZone', false)) : undefined,
+          enable_deletion_protection:
+            application && cfgBool(ctx.node, 'deletionProtection', false) ? bool(true) : undefined,
+          drop_invalid_header_fields:
+            application && cfgBool(ctx.node, 'dropInvalidHeaders', false) ? bool(true) : undefined,
+          // The bucket policy must allow log delivery before the load balancer turns logging on.
+          depends_on: logBucket
+            ? list(ctx.ref(logBucket.id, 'aws_s3_bucket_policy', '', 'policy'))
+            : undefined,
+          tags: ctx.tags(),
+        },
+        logBucket
+          ? [
+              nested('access_logs', {
+                bucket: ctx.ref(logBucket.id, 'aws_s3_bucket', 'id'),
+                enabled: bool(true),
+              }),
+            ]
+          : [],
+      ),
     ]
 
     // One target group per kind of target (a group holds a single target type).
@@ -642,6 +692,11 @@ const rds: TerraformMapper = {
         // RDS creates and rotates the password in Secrets Manager: nothing secret is written here.
         manage_master_user_password: bool(true),
         storage_encrypted: bool(true),
+        // A file without the key reads as 1 day, the RDS API default.
+        backup_retention_period: num(cfgNumber(ctx.node, 'backupRetentionDays', 1)),
+        deletion_protection: cfgBool(ctx.node, 'deletionProtection', false)
+          ? bool(true)
+          : undefined,
         skip_final_snapshot: bool(true),
         tags: ctx.tags(),
       }),
@@ -731,7 +786,12 @@ const dynamodb: TerraformMapper = {
           stream_view_type: stream ? str('NEW_AND_OLD_IMAGES') : undefined,
           tags: ctx.tags(),
         },
-        [nested('attribute', { name: str('id'), type: str('S') })],
+        [
+          nested('attribute', { name: str('id'), type: str('S') }),
+          ...(cfgBool(ctx.node, 'pointInTimeRecovery', false)
+            ? [nested('point_in_time_recovery', { enabled: bool(true) })]
+            : []),
+        ],
       ),
     ]
     // A stream feeding a function: the event source mapping lives with the table (the source).
@@ -764,6 +824,16 @@ const s3: TerraformMapper = {
         tags: ctx.tags(),
       }),
     ]
+    const logTarget = accessLogsBucket(ctx)
+    if (logTarget) {
+      blocks.push(
+        resource('aws_s3_bucket_logging', ctx.name(ctx.node.id, 'logging'), {
+          bucket: bucketName,
+          target_bucket: ctx.ref(logTarget.id, 'aws_s3_bucket', 'id', undefined, { order: false }),
+          target_prefix: str(`${awsName(ctx, undefined, 40)}/`),
+        }),
+      )
+    }
     if (cfgBool(ctx.node, 'versioning', false)) {
       blocks.push(
         resource(
@@ -849,10 +919,59 @@ const s3: TerraformMapper = {
       })
     }
 
-    // CloudFront reads the bucket through origin access control: this policy allows it.
+    // One policy per bucket: CloudFront reads through origin access control, and the load
+    // balancers and buckets that send their access logs here may write them.
     const readers = sourcesOf(ctx, ['cloudfront'])
-    if (readers.length > 0) {
+    const logSenders = accessLogSenders(ctx)
+    const albSenders = logSenders.filter((n) => n.type === 'alb')
+    const bucketSenders = logSenders.filter((n) => n.type === 's3')
+    if (readers.length > 0 || logSenders.length > 0) {
       const arn = ctx.ref(ctx.node.id, 'aws_s3_bucket', 'arn')
+      const logStatements: HclExpr[] = []
+      // Log delivery is limited to this account, so another account's logs cannot land here.
+      // Only referenced when there are senders: a reference with no data block fails the export.
+      const account = () => ctx.ref(ctx.node.id, 'data.aws_caller_identity', 'account_id', 'caller')
+      if (logSenders.length > 0) {
+        blocks.push({
+          ...dataSource('aws_caller_identity', ctx.name(ctx.node.id, 'caller')),
+          nodeIds: [ctx.node.id],
+        })
+      }
+      if (albSenders.length > 0) {
+        // The log delivery service principal AWS recommends in every Region (the per-Region ELB
+        // account policy is the legacy form).
+        logStatements.push(
+          obj({
+            Effect: str('Allow'),
+            Principal: obj({ Service: str('logdelivery.elasticloadbalancing.amazonaws.com') }),
+            Action: str('s3:PutObject'),
+            Resource: tpl(arn, '/AWSLogs/', account(), '/*'),
+          }),
+        )
+      }
+      if (bucketSenders.length > 0) {
+        logStatements.push(
+          obj({
+            Effect: str('Allow'),
+            Principal: obj({ Service: str('logging.s3.amazonaws.com') }),
+            Action: str('s3:PutObject'),
+            Resource: tpl(arn, '/*'),
+            Condition: obj({
+              ArnLike: obj([
+                [
+                  'aws:SourceArn',
+                  list(
+                    ...bucketSenders.map((b) =>
+                      ctx.ref(b.id, 'aws_s3_bucket', 'arn', undefined, { order: false }),
+                    ),
+                  ),
+                ],
+              ]),
+              StringEquals: obj([['aws:SourceAccount', account()]]),
+            }),
+          }),
+        )
+      }
       blocks.push({
         ...resource('aws_s3_bucket_policy', ctx.name(ctx.node.id, 'policy'), {
           bucket: bucketName,
@@ -861,6 +980,7 @@ const s3: TerraformMapper = {
             obj({
               Version: str('2012-10-17'),
               Statement: list(
+                ...logStatements,
                 ...readers.map((r) =>
                   obj({
                     Effect: str('Allow'),
@@ -883,7 +1003,7 @@ const s3: TerraformMapper = {
             }),
           ),
         }),
-        nodeIds: [ctx.node.id, ...readers.map((r) => r.node.id)],
+        nodeIds: [ctx.node.id, ...readers.map((r) => r.node.id), ...logSenders.map((n) => n.id)],
         edgeId: readers[0]?.edge.id,
       })
     }

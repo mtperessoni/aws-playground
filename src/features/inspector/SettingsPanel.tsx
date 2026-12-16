@@ -1,7 +1,7 @@
 import { BookOpen, MousePointerClick } from 'lucide-react'
 import { getComponent } from '@/core/catalog/registry'
 import type { Design, DesignEdge, DesignNode } from '@/core/design/schema'
-import { findingsForNode, useFindings } from '@/core/rules/useFindings'
+import { findingsForNode, useAdvice, useFindings } from '@/core/rules/useFindings'
 import { useSelectionStore } from '@/core/shell/selectionStore'
 import { openLesson } from '@/core/shell/shellStore'
 import { useDesignStore } from '@/core/store/designStore'
@@ -38,6 +38,7 @@ function NameField({ node }: { node: DesignNode }) {
 function NodeSettings({ node, design }: { node: DesignNode; design: Design }) {
   const def = getComponent(node.type)
   const findings = findingsForNode(useFindings(), node.id)
+  const advice = findingsForNode(useAdvice(), node.id)
   const lessonId = def?.lessonId ?? def?.id ?? node.type
   return (
     <div className="flex flex-col gap-4 p-3">
@@ -80,6 +81,20 @@ function NodeSettings({ node, design }: { node: DesignNode; design: Design }) {
           findings.map((f) => <FindingBlock key={f.key} finding={f} />)
         )}
       </section>
+      {advice.length > 0 ? (
+        <section
+          aria-label={t('practices', 'Best practices for this component')}
+          className="flex flex-col gap-2"
+        >
+          <h4 className="flex items-center gap-2 text-sm font-medium leading-5 text-fg">
+            {t('practices', 'Best practices for this component')}
+            <Badge tone="brand">{advice.length}</Badge>
+          </h4>
+          {advice.map((f) => (
+            <FindingBlock key={f.key} finding={f} />
+          ))}
+        </section>
+      ) : null}
     </div>
   )
 }
