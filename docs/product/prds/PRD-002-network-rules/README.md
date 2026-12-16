@@ -3,7 +3,7 @@
 > Load this when you work on the AWS networking rules: Region, AZ, VPC, subnets, route tables, internet and NAT gateways, security groups, VPC endpoints, peering, and the reachability trace.
 
 status: in-review
-owner: Matheus · approver: Matheus · reviewed: 2026-12-16 · vision: ../../vision.md · TRD: none yet (../../trds/TRD-002-rules-engine/README.md)
+owner: Matheus · approver: Matheus · reviewed: 2026-12-16 · vision: ../../vision.md · TRD: ../../trds/TRD-002-rules-engine/README.md
 
 ## Problem and evidence
 
