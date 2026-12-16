@@ -32,6 +32,10 @@ export type SettingField =
   | (FieldBase & { kind: 'select'; options: { value: string; label: string }[] })
   | (FieldBase & { kind: 'switch' })
   | (FieldBase & { kind: 'cidr'; placeholder?: string })
+  /** Pick one or several other nodes by id (e.g. subnets, security groups). Value: id or id[]. */
+  | (FieldBase & { kind: 'node-refs'; nodeTypes: string[]; multiple?: boolean })
+  /** A list of small records (route table routes, security group rules). Value: object[]. */
+  | (FieldBase & { kind: 'list'; itemFields: SettingField[]; itemLabel?: string; addLabel?: string })
 
 export type Phase = 'skeleton' | 'next' | 'later'
 
