@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Visual AWS architecture simulator: build with AWS rules, read lessons, fire load.",
+  "description": "Learn to design AWS architectures, simulate them under real load, and export the result as ready-to-use Terraform.",
   "engines": {
     "node": ">=22"
   },

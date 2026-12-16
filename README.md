@@ -5,7 +5,7 @@
   <img src="docs/assets/logo.svg" alt="AWS Playground" width="338">
 </picture>
 
-### Build AWS architectures that obey the real AWS rules, learn how every component works, and fire realistic load at your design. No AWS account needed.
+### Learn to design AWS architectures, simulate them under real load, and export the result as ready-to-use Terraform.
 
 <br>
 
