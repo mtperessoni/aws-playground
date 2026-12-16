@@ -8,11 +8,12 @@ const MAX_FRAME_MS = 250
 
 /**
  * Always mounted (an `overlays` contribution). It drives playback from the animation frame while a
- * run plays (REQ-004.10), and points the charts at the component the learner selects on the canvas.
+ * run plays (REQ-004.10) or the path walk before it, and points the charts at the component the learner selects on the canvas.
  * The overlay itself is written by the store each time the playback position changes (REQ-004.11).
  */
 export function SimulationDriver() {
-  const playing = useSimStore((s) => s.playback?.playing === true)
+  // The path walk before the load runs on the same clock as playback.
+  const playing = useSimStore((s) => s.playback?.playing === true || s.walk !== null)
 
   useEffect(() => {
     if (!playing) return

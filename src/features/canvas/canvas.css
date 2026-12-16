@@ -164,6 +164,96 @@
   }
 }
 
+/*
+ * A run on the canvas (REQ-004.11). Requests are dots travelling the edges: brand dots get through,
+ * red bursts are requests the target fails (or a blocked hop stops halfway). Nodes glow with how
+ * hard they work; the bottleneck pulses. Every state also has words on the node (badge and flag),
+ * so nothing here is the only carrier of meaning.
+ */
+.canvas-particle {
+  fill: var(--primary);
+  stroke: var(--surface-raised);
+  stroke-width: 1;
+}
+.canvas-particle-burst {
+  fill: var(--fail-indicator);
+  stroke: var(--surface-raised);
+  stroke-width: 1;
+}
+.canvas-pulse {
+  fill: var(--primary);
+  stroke: var(--surface-raised);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 4px var(--primary));
+}
+.canvas-flow .ui-node[data-heat="warm"] {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--warn-indicator) 30%, transparent),
+    var(--shadow-sm);
+}
+.canvas-flow .ui-node[data-heat="hot"] {
+  border-color: var(--fail-indicator);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--fail-indicator) 25%, transparent),
+    0 0 14px color-mix(in srgb, var(--fail-indicator) 35%, transparent);
+}
+.canvas-flow .ui-node[data-heat="critical"] {
+  border-color: var(--fail-indicator);
+  border-width: 2px;
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--fail-indicator) 35%, transparent),
+    0 0 20px color-mix(in srgb, var(--fail-indicator) 45%, transparent);
+}
+.canvas-flow .ui-node[data-heat="down"] {
+  border-style: dashed;
+  border-color: var(--fail-indicator);
+  background: var(--surface-sunken);
+}
+.canvas-flow .ui-node[data-traced="true"] {
+  border-color: var(--primary);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--primary) 30%, transparent),
+    var(--shadow-md);
+}
+/* A selected node keeps its selection ring over the glow of a run. */
+.canvas-flow .ui-node[data-selected="true"][data-heat],
+.canvas-flow .ui-node[data-selected="true"][data-traced] {
+  border-color: var(--node-selected);
+  box-shadow:
+    0 0 0 3px var(--node-selected-halo),
+    var(--shadow-md);
+}
+/* A paused run holds the picture still (the dots are paused by the canvas). */
+.canvas-flow[data-sim-paused] .ui-node {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-flow .ui-node[data-flag="bottleneck"] {
+    animation: canvas-bottleneck 1.1s ease-in-out infinite;
+  }
+  .canvas-flow .ui-node[data-traced="true"] {
+    animation: canvas-traced var(--duration-slow) var(--ease-standard);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* SMIL animations ignore the media query, so the dots go altogether. */
+  .canvas-particles {
+    display: none;
+  }
+}
+@keyframes canvas-bottleneck {
+  50% {
+    box-shadow:
+      0 0 0 8px color-mix(in srgb, var(--fail-indicator) 15%, transparent),
+      0 0 28px color-mix(in srgb, var(--fail-indicator) 55%, transparent);
+  }
+}
+@keyframes canvas-traced {
+  from {
+    transform: scale(1.06);
+  }
+}
+
 /* The ghost flies back to the palette when a drop is refused. */
 .canvas-ghost[data-returning] {
   transition:

@@ -16,7 +16,7 @@ import {
   type SimulationResult,
 } from './engine'
 import { t } from './i18n'
-import { buildOverlay } from './overlay'
+import { buildOverlay, buildPathOverlay, HOP_MS, pathSteps } from './overlay'
 
 export const LOAD_PANEL = 'load'
 export const RESULTS_PANEL = 'results'
@@ -24,6 +24,18 @@ export const RESULTS_PANEL = 'results'
 export const TOTAL = 'total'
 
 export type ResultsTab = 'charts' | 'report' | 'compare' | 'assumptions'
+
+/** Playback speed of a new session: ten simulated minutes play in one wall minute. */
+export const DEFAULT_SPEED = 10
+
+/** The path walk in progress: one request crossing the design hop by hop before the load starts. */
+export interface PathWalk {
+  /** Hops lit so far, from 0 (the clients). */
+  step: number
+  /** Steps in the walk; it ends after the last one. */
+  steps: number
+  elapsedMs: number
+}
 
 export interface Baseline {
   result: SimulationResult
@@ -48,6 +60,9 @@ export interface SimState {
   resultLabel: string
   playback: PlaybackState | null
   speed: number
+  /** Walk one request along the path before each run's load starts (on by default). */
+  pathWalk: boolean
+  walk: PathWalk | null
   baseline: Baseline | null
   /** Run with the baseline's profile and seed so the two runs are comparable (REQ-004.14). */
   matchBaseline: boolean
@@ -60,6 +75,8 @@ export interface SimState {
   resume: () => void
   step: () => void
   stop: () => void
+  /** End the path walk now and start the load. */
+  skipWalk: () => void
   seek: (seconds: number) => void
   setSpeed: (speed: number) => void
   /** Drive the clock from the animation frame: `wallMs` of real time passed. */
@@ -82,13 +99,19 @@ function clearOverlay() {
 }
 
 function writeOverlay() {
-  const { result, playback, resultDesign } = useSimStore.getState()
+  const { result, playback, resultDesign, walk } = useSimStore.getState()
   const stale = resultDesign !== useDesignStore.getState().design
+  if (result && walk && !stale) {
+    useOverlayStore.getState().set({ ...buildPathOverlay(result, walk.step), paused: false })
+    return
+  }
   if (!result || !playback || playback.position <= 0 || stale) {
     clearOverlay()
     return
   }
-  useOverlayStore.getState().set(buildOverlay(result, playback.position - 1))
+  useOverlayStore
+    .getState()
+    .set({ ...buildOverlay(result, playback.position - 1), paused: !playback.playing })
 }
 
 function dropController() {
@@ -97,8 +120,16 @@ function dropController() {
   controller = null
 }
 
+function endWalk(play: boolean) {
+  if (!useSimStore.getState().walk) return
+  useSimStore.setState({ walk: null })
+  if (play) controller?.play()
+  writeOverlay()
+}
+
 function install(result: SimulationResult, speed: number, autoplay: boolean) {
   dropController()
+  useSimStore.setState({ walk: null })
   const c = getEngine().createPlayback(result)
   controller = c
   c.setSpeed(speed)
@@ -107,7 +138,11 @@ function install(result: SimulationResult, speed: number, autoplay: boolean) {
     writeOverlay()
   })
   useSimStore.setState({ playback: c.state })
-  if (autoplay) c.play()
+  const steps = autoplay && useSimStore.getState().pathWalk ? pathSteps(result) : 0
+  if (steps > 1) {
+    useSimStore.setState({ walk: { step: 0, steps, elapsedMs: 0 } })
+    writeOverlay()
+  } else if (autoplay) c.play()
   else writeOverlay()
 }
 
@@ -122,7 +157,9 @@ const initial = {
   resultDesign: null,
   resultLabel: '',
   playback: null,
-  speed: 1,
+  speed: DEFAULT_SPEED,
+  pathWalk: true,
+  walk: null,
   baseline: null,
   matchBaseline: true,
   chartNodeId: TOTAL,
@@ -139,6 +176,11 @@ export const useSimStore = create<SimState>()((set, get) => ({
     const settings = readSettings(design)
     const baseline = get().matchBaseline ? get().baseline : null
     const token = ++runToken
+    // A new run replaces the walk of the last one: it must not start the old load when it ends.
+    if (get().walk) {
+      set({ walk: null })
+      clearOverlay()
+    }
     set({
       phase: 'checking',
       refusal: null,
@@ -202,26 +244,37 @@ export const useSimStore = create<SimState>()((set, get) => ({
   },
 
   play() {
+    if (get().walk) set({ walk: null })
     controller?.play()
   },
   pause() {
     controller?.pause()
   },
   resume() {
+    if (get().walk) {
+      endWalk(true)
+      return
+    }
     controller?.resume()
   },
   step() {
+    if (get().walk) set({ walk: null })
     controller?.step(1)
+  },
+  skipWalk() {
+    endWalk(true)
   },
   stop() {
     if (get().phase !== 'idle') {
       get().cancel()
       return
     }
+    set({ walk: null })
     controller?.reset()
     clearOverlay()
   },
   seek(seconds) {
+    if (get().walk) set({ walk: null })
     controller?.seek(seconds)
   },
   setSpeed(speed) {
@@ -229,7 +282,20 @@ export const useSimStore = create<SimState>()((set, get) => ({
     controller?.setSpeed(speed)
   },
   advance(wallMs) {
-    controller?.advance(wallMs)
+    const walk = get().walk
+    if (!walk) {
+      controller?.advance(wallMs)
+      return
+    }
+    if (!(wallMs > 0)) return
+    const elapsedMs = walk.elapsedMs + wallMs
+    const step = Math.floor(elapsedMs / HOP_MS)
+    if (step >= walk.steps) {
+      endWalk(true)
+      return
+    }
+    set({ walk: { ...walk, elapsedMs, step } })
+    if (step !== walk.step) writeOverlay()
   },
 
   pinBaseline() {
@@ -274,11 +340,12 @@ useDesignStore.subscribe((state, prev) => {
     if (sim.phase !== 'idle') getEngine().cancel()
     dropController()
     clearOverlay()
-    useSimStore.setState({ ...initial, speed: sim.speed })
+    useSimStore.setState({ ...initial, speed: sim.speed, pathWalk: sim.pathWalk })
     return
   }
   if (sim.refusal || sim.error) useSimStore.setState({ refusal: null, error: null })
   if (!sim.result) return
+  if (sim.walk) useSimStore.setState({ walk: null })
   controller?.pause()
   clearOverlay()
 })
