@@ -1,0 +1,45 @@
+import type { Design } from './design/schema'
+import type { Explanation } from './rules/types'
+
+/**
+ * Can traffic get from one node to another? Owned by the network module (PRD-002), consumed by the
+ * simulation (path enforcement), observability (egress warnings) and the reachability trace UI.
+ * The network module registers the real implementation from `src/modules/network/reachability.ts`.
+ */
+export interface Hop {
+  nodeId: string
+  /** The edge, route or rule that carried (or failed to carry) the traffic here. */
+  via?: {
+    kind: 'edge' | 'route' | 'security-group' | 'endpoint' | 'peering' | 'gateway'
+    id: string
+  }
+  ok: boolean
+  /** Why the hop passes or blocks, in learner words. */
+  note?: Explanation
+}
+
+export interface ReachResult {
+  reachable: boolean
+  hops: Hop[]
+  /** The first hop that stops the traffic, when `reachable` is false. */
+  blockedAt?: Hop
+}
+
+export type ReachabilityFn = (design: Design, fromId: string, toId: string) => ReachResult
+
+let impl: ReachabilityFn = (design, from, to) => {
+  const direct = design.edges.some((e) => e.source === from && e.target === to)
+  const hops: Hop[] = [
+    { nodeId: from, ok: true },
+    { nodeId: to, ok: direct },
+  ]
+  return { reachable: direct, hops, blockedAt: direct ? undefined : hops[1] }
+}
+
+export function registerReachability(fn: ReachabilityFn): void {
+  impl = fn
+}
+
+export function canReach(design: Design, fromId: string, toId: string): ReachResult {
+  return impl(design, fromId, toId)
+}
