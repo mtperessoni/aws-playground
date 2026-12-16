@@ -2,7 +2,7 @@
 /**
  * Validate the Terraform export of one or more designs, with no AWS credentials (PRD-010, REQ-010.3).
  *
- *   node scripts/validate-terraform.mjs [--fixture] [--keep] [--require-tflint] [--out <dir>] [design.json ...]
+ *   node scripts/validate-terraform.mjs [--fixture] [--examples] [--ha] [--keep] [--require-tflint] [--out <dir>] [design.json ...]
  *
  * For each design (a saved `.json` file or a bare design) it exports the Terraform to a temp
  * directory, then runs:
@@ -20,7 +20,7 @@
  * (see docs/trds/TRD-010-terraform-export/README.md).
  */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,7 +38,7 @@ const inputs = args.filter(
 
 if (flags.has('--help')) {
   console.log(
-    'usage: validate-terraform.mjs [--fixture] [--keep] [--require-tflint] [--out dir] [design.json ...]',
+    'usage: validate-terraform.mjs [--fixture] [--examples] [--ha] [--keep] [--require-tflint] [--out dir] [design.json ...]',
   )
   process.exit(0)
 }
@@ -90,7 +90,10 @@ const pluginCache = join(tmpdir(), 'aws-playground-tf-plugin-cache')
 mkdirSync(pluginCache, { recursive: true })
 
 // Optional filesystem mirror for machines that cannot reach registry.terraform.io.
-const tfEnv = { TF_PLUGIN_CACHE_DIR: pluginCache }
+// One shared data dir: the provider (hundreds of MB) is installed once, every design reuses it.
+const dataDir = join(work, '.tfdata')
+mkdirSync(dataDir, { recursive: true })
+const tfEnv = { TF_PLUGIN_CACHE_DIR: pluginCache, TF_DATA_DIR: dataDir }
 if (process.env.TF_PLUGIN_MIRROR) {
   const cliConfig = join(work, 'terraform.rc')
   const mirror = resolve(process.env.TF_PLUGIN_MIRROR).replace(/\\/g, '/')
@@ -121,14 +124,23 @@ class UsageError extends Error {}
 /** @type {{ name: string, design: any, mappers?: any[] }[]} */
 const designs = []
 try {
-  const bootstrap = flags.has('--fixture') || inputs.length > 0
-  if (bootstrap) await server.ssrLoadModule('/src/core/bootstrap.ts')
+  await server.ssrLoadModule('/src/core/bootstrap.ts')
   const { exportDesign } = await server.ssrLoadModule('/src/core/terraform/export.ts')
   const { parseDesignFile } = await server.ssrLoadModule('/src/core/files/designFile.ts')
 
   if (flags.has('--fixture')) {
     const fx = await server.ssrLoadModule('/src/core/terraform/__tests__/fixtures.ts')
     designs.push({ name: 'fixture', design: fx.fixtureDesign(), mappers: fx.fakeMappers })
+  }
+  if (flags.has('--examples')) {
+    const { exampleDesigns, templateDesigns } = await server.ssrLoadModule(
+      '/src/core/terraform/exampleDesigns.ts',
+    )
+    designs.push(...exampleDesigns(), ...templateDesigns())
+  }
+  if (flags.has('--ha')) {
+    const { haWebDesign } = await server.ssrLoadModule('/src/core/terraform/haWeb.ts')
+    designs.push({ name: 'ha-web', design: haWebDesign() })
   }
   for (const file of inputs) {
     const parsed = parseDesignFile(readFileSync(resolve(file), 'utf8'))
@@ -138,10 +150,11 @@ try {
     designs.push({ name: basename(file).replace(/\.[^.]+$/, ''), design: parsed.design })
   }
   if (designs.length === 0) {
-    throw new UsageError('Nothing to validate: pass design files or --fixture.')
+    throw new UsageError('Nothing to validate: pass design files, --fixture, --examples or --ha.')
   }
 
   const rows = []
+  let shared
   for (const { name, design, mappers } of designs) {
     const row = { name, fmt: '-', init: '-', validate: '-', tflint: '-', detail: [] }
     rows.push(row)
@@ -170,11 +183,23 @@ try {
     row.fmt = fmt.status === 0 ? 'pass' : 'FAIL'
     if (fmt.status !== 0) row.detail.push(`fmt: ${fmt.out.trim()}`)
 
-    const init = run('terraform', ['init', '-backend=false', '-input=false', '-no-color'], {
-      cwd: dir,
-      env: cleanEnv(tfEnv),
-    })
-    row.init = init.status === 0 ? 'pass' : 'FAIL'
+    // `init` installs the provider (hundreds of MB, hashed on every fresh install). Every export
+    // pins the same one, so it runs once and later designs reuse its lock file and the shared data dir.
+    const versions = result.files.find((f) => f.path === 'versions.tf')?.content
+    let init
+    if (shared && shared.versions === versions) {
+      copyFileSync(shared.lock, join(dir, '.terraform.lock.hcl'))
+      init = { status: 0, out: '', reused: true }
+    } else {
+      init = run('terraform', ['init', '-backend=false', '-input=false', '-no-color'], {
+        cwd: dir,
+        env: cleanEnv(tfEnv),
+      })
+      if (init.status === 0 && versions) {
+        shared = { versions, lock: join(dir, '.terraform.lock.hcl') }
+      }
+    }
+    row.init = init.status === 0 ? (init.reused ? 'pass (shared)' : 'pass') : 'FAIL'
     if (init.status !== 0) {
       row.detail.push(`init: ${init.out.trim().split('\n').slice(-12).join('\n')}`)
       row.validate = 'not run (init failed)'

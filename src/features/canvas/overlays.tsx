@@ -1,0 +1,188 @@
+import { Panel, useViewport } from '@xyflow/react'
+import { Maximize, Minus, Plus, X } from 'lucide-react'
+import { useEffect } from 'react'
+import { getComponent } from '@/core/catalog/registry'
+import { explain } from '@/core/i18n'
+import { useDesignStore } from '@/core/store/designStore'
+import {
+  Button,
+  ConfirmDialog,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  ExplanationBlock,
+  IconButton,
+} from '@/ui'
+import { applyDelete } from './actions'
+import { getCanvasBridge, useCanvasUi } from './store'
+
+const NOTICE_MS = 20_000
+
+/** The refusal (or advice) of the rules, on top of the canvas: what, why, lesson and AWS page. */
+export function NoticeCard() {
+  const notice = useCanvasUi((s) => s.notice)
+  const dismiss = useCanvasUi((s) => s.dismissNotice)
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(dismiss, NOTICE_MS)
+    return () => clearTimeout(t)
+  }, [notice, dismiss])
+  if (!notice) return null
+
+  const finding = notice.findings[0]
+  const more = notice.findings.length - 1
+  const detail = finding
+    ? [explain(finding.what), finding.why ? explain(finding.why) : ''].filter(Boolean).join(' ')
+    : ''
+  const severity = notice.severity
+  return (
+    <div
+      role={severity === 'block' ? 'alert' : 'status'}
+      data-testid="canvas-notice"
+      data-severity={severity}
+      className="absolute bottom-16 left-1/2 z-canvas-overlay w-[min(34rem,calc(100%-2rem))] -translate-x-1/2 shadow-lg"
+    >
+      <ExplanationBlock
+        severity={severity}
+        what={notice.message ?? (finding ? explain(finding.what) : '')}
+        why={
+          notice.message
+            ? detail || undefined
+            : finding?.why
+              ? `${explain(finding.why)}${more > 0 ? ` (${more} more rule${more > 1 ? 's' : ''} apply.)` : ''}`
+              : undefined
+        }
+        lesson={finding?.lesson}
+        docUrl={finding?.docUrl}
+        assumed={finding?.assumed}
+        className="pr-10"
+      />
+      <IconButton
+        size="sm"
+        label="Dismiss"
+        icon={<X />}
+        className="absolute top-2 right-2"
+        onClick={dismiss}
+      />
+    </div>
+  )
+}
+
+/** Confirmation before a container with contents (and everything attached to it) is deleted. */
+export function DeleteConfirm() {
+  const pending = useCanvasUi((s) => s.pendingDelete)
+  const setPending = useCanvasUi((s) => s.setPendingDelete)
+  const design = useDesignStore((s) => s.design)
+  const nodes = pending ? design.nodes.filter((n) => pending.nodeIds.includes(n.id)) : []
+  const edges = pending ? design.edges.filter((e) => pending.edgeIds.includes(e.id)) : []
+  const nameOf = (id: string) => design.nodes.find((n) => n.id === id)?.name ?? id
+  return (
+    <ConfirmDialog
+      open={Boolean(pending)}
+      onOpenChange={(o) => {
+        if (!o) setPending(null)
+      }}
+      title="Delete these components?"
+      description={`This removes ${nodes.length} component${nodes.length === 1 ? '' : 's'} and ${edges.length} connection${edges.length === 1 ? '' : 's'}. You can undo it.`}
+      confirmLabel="Delete"
+      tone="danger"
+      onConfirm={() => {
+        if (pending) applyDelete(pending)
+        setPending(null)
+      }}
+    >
+      <div className="flex flex-col gap-3">
+        <section aria-label="Components to delete">
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">
+            Components
+          </h3>
+          <ul className="flex flex-col gap-0.5" data-testid="delete-nodes">
+            {nodes.map((n) => (
+              <li key={n.id}>
+                <span className="font-medium">{n.name}</span>{' '}
+                <span className="text-fg-muted">({getComponent(n.type)?.label ?? n.type})</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        {edges.length > 0 ? (
+          <section aria-label="Connections to delete">
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-fg-muted">
+              Connections
+            </h3>
+            <ul className="flex flex-col gap-0.5" data-testid="delete-edges">
+              {edges.map((e) => (
+                <li key={e.id}>
+                  {nameOf(e.source)} <span aria-hidden>{'->'}</span>
+                  <span className="sr-only"> to </span> {nameOf(e.target)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+    </ConfirmDialog>
+  )
+}
+
+const ZOOM_STEPS = [0.5, 0.75, 1, 1.5, 2]
+
+/** Zoom out, a menu with the current zoom, zoom in, and fit view. */
+export function ZoomControls() {
+  const { zoom } = useViewport()
+  return (
+    <Panel position="bottom-left" className="canvas-zoom">
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset brings form semantics and borders we do not want on a canvas control */}
+      <div
+        role="group"
+        aria-label="Zoom"
+        className="flex items-center gap-0.5 rounded-lg border border-border bg-surface-raised p-0.5 shadow-sm"
+      >
+        <IconButton
+          size="sm"
+          label="Zoom out"
+          icon={<Minus />}
+          onClick={() => getCanvasBridge()?.zoomBy(1 / 1.25)}
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="min-w-14 tabular-nums"
+              aria-label={`Zoom level ${Math.round(zoom * 100)} percent`}
+              data-testid="zoom-level"
+            >
+              {Math.round(zoom * 100)}%
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="top">
+            {ZOOM_STEPS.map((z) => (
+              <DropdownMenuItem key={z} onSelect={() => getCanvasBridge()?.zoomTo(z)}>
+                {Math.round(z * 100)}%
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => getCanvasBridge()?.fitView()}>
+              Fit view
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <IconButton
+          size="sm"
+          label="Zoom in"
+          icon={<Plus />}
+          onClick={() => getCanvasBridge()?.zoomBy(1.25)}
+        />
+        <IconButton
+          size="sm"
+          label="Fit view"
+          icon={<Maximize />}
+          onClick={() => getCanvasBridge()?.fitView()}
+        />
+      </div>
+    </Panel>
+  )
+}

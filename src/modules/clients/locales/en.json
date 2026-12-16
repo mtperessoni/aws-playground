@@ -1,0 +1,15 @@
+{
+  "clients": {
+    "label": "Clients",
+    "summary": "The users on the internet whose requests the simulation sends to your design.",
+    "settings": {
+      "clientTimeoutS": "Client timeout",
+      "rttMs": "Internet round trip"
+    }
+  },
+  "sim": {
+    "clients": {
+      "hint": "Connect Clients to an entry point (Route 53, CloudFront, an internet-facing load balancer, API Gateway or an instance with a public IP) to run a load test."
+    }
+  }
+}
