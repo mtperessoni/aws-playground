@@ -1,0 +1,343 @@
+{
+  "CIDR": {
+    "definition": "Classless Inter-Domain Routing notation: an address followed by a slash and a prefix length, such as 10.0.0.0/16. The shorter the prefix, the more addresses the block holds.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-ip-addressing.html",
+    "aliases": ["CIDR block"]
+  },
+  "Region": {
+    "definition": "A separate geographic area of AWS that holds several Availability Zones. Regions are isolated from each other, and AWS does not copy your resources between them for you.",
+    "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-regions-availability-zones.html"
+  },
+  "AZ": {
+    "definition": "Availability Zone: one or more data centers inside a Region with their own power, cooling and networking. Spreading a workload over two AZs lets it survive the loss of one.",
+    "url": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-availability-zones.html",
+    "aliases": ["Availability Zone", "Availability Zones", "AZs"]
+  },
+  "AZ ID": {
+    "definition": "The identifier of an Availability Zone that names the same physical location in every account (for example use1-az1), unlike the lettered name (us-east-1a) which some accounts map differently.",
+    "url": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/az-ids.html"
+  },
+  "VPC": {
+    "definition": "Virtual Private Cloud: a logically isolated virtual network that you define inside one Region, with its own address range, subnets, routes and gateways.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/what-is-amazon-vpc.html"
+  },
+  "Default VPC": {
+    "definition": "A ready-made VPC that each account gets in each Region, with one public subnet per AZ and an internet gateway already routed, so instances can be launched at once.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/default-vpc.html"
+  },
+  "Subnet": {
+    "definition": "A range of IP addresses inside a VPC that lives entirely in one Availability Zone. Resources such as EC2 instances are launched into a subnet.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html"
+  },
+  "Public subnet": {
+    "definition": "A subnet whose route table has a route to an internet gateway. Being public is a property of the routes, not a label you set.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html"
+  },
+  "Private subnet": {
+    "definition": "A subnet whose route table has no route to an internet gateway. Its resources need a NAT device to reach the public internet.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html"
+  },
+  "Route table": {
+    "definition": "A set of routes, each pairing a destination address range with a target, that decides where traffic leaving a subnet goes. Every subnet uses exactly one.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Route_Tables.html"
+  },
+  "Main route table": {
+    "definition": "The route table a VPC is created with. A subnet that you have not associated with another table uses it.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html"
+  },
+  "Local route": {
+    "definition": "The route every route table carries by default that keeps traffic to addresses inside the VPC's own CIDR block inside the VPC.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/subnet-route-tables.html"
+  },
+  "Longest prefix match": {
+    "definition": "The routing rule that sends traffic along the most specific route that matches its destination, so a /24 route wins over a /0 route.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/route-tables-priority.html"
+  },
+  "IGW": {
+    "definition": "Internet gateway: the VPC component that lets resources with public IPv4 or IPv6 addresses talk to the internet. It also translates public and private IPv4 addresses one to one.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html",
+    "aliases": ["internet gateway"]
+  },
+  "NAT": {
+    "definition": "Network address translation: rewriting the source address of outgoing packets so many private hosts can share one address, and rewriting replies back.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html",
+    "aliases": ["network address translation"]
+  },
+  "NAT gateway": {
+    "definition": "A managed NAT service that lets resources in private subnets start connections to the internet or other networks while refusing connections started from outside.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html"
+  },
+  "Regional NAT gateway": {
+    "definition": "A NAT gateway created at the VPC level instead of in one subnet. It grows to every Availability Zone where you have workloads and needs no public subnet to host it.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html"
+  },
+  "EIP": {
+    "definition": "Elastic IP address: a static public IPv4 address that belongs to your account until you release it and that you can attach to an instance, a network interface or a public NAT gateway.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-eips.html",
+    "aliases": ["Elastic IP", "Elastic IP address"]
+  },
+  "Public IPv4 address": {
+    "definition": "An IPv4 address reachable from the internet. AWS charges for every public IPv4 address, whether it is attached to a running resource or idle.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-ip-addressing.html"
+  },
+  "Private IPv4 address": {
+    "definition": "An address from the VPC's own range. It is not reachable over the internet and is the address instances use to talk to each other inside the VPC.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-ip-addressing.html",
+    "aliases": ["private IP address"]
+  },
+  "RFC 1918": {
+    "definition": "The standard that reserves three address ranges for private networks: 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. AWS recommends VPC ranges from these blocks.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-cidr-blocks.html"
+  },
+  "ENI": {
+    "definition": "Elastic network interface: a virtual network card in a subnet with a private IP address, security groups and a MAC address. Instances, NAT gateways and interface endpoints each use one.",
+    "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-eni.html",
+    "aliases": ["elastic network interface", "network interface"]
+  },
+  "SG": {
+    "definition": "Security group: a virtual firewall attached to a network interface that lists which traffic is allowed in and out. It has allow rules only and is stateful.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html",
+    "aliases": ["security group", "security groups"]
+  },
+  "Stateful": {
+    "definition": "A firewall that remembers an allowed connection, so the reply to allowed traffic is let through without a separate rule.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html"
+  },
+  "NACL": {
+    "definition": "Network ACL: a stateless subnet-level firewall that can both allow and deny traffic, evaluated in rule order. Every subnet has one; the default allows all traffic.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html",
+    "aliases": ["network ACL"]
+  },
+  "VPC endpoint": {
+    "definition": "A private connection from your VPC to a supported AWS service or to a service in another VPC that needs no internet gateway or NAT device. The two types you will meet most are gateway endpoints (S3 and DynamoDB) and interface endpoints.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html",
+    "aliases": ["VPC endpoints", "endpoint"]
+  },
+  "Gateway endpoint": {
+    "definition": "A VPC endpoint for Amazon S3 or DynamoDB that works by adding a route to your route tables. It has no hourly or data charge.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html"
+  },
+  "Interface endpoint": {
+    "definition": "A VPC endpoint made of network interfaces with private IP addresses in your subnets, powered by PrivateLink. It is billed per hour per AZ and per GB processed.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-access-aws-services.html"
+  },
+  "PrivateLink": {
+    "definition": "The AWS technology behind interface endpoints: it lets a VPC reach a service over private addresses without exposing the service to the internet.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/privatelink/what-is-privatelink.html",
+    "aliases": ["AWS PrivateLink"]
+  },
+  "Endpoint policy": {
+    "definition": "A resource policy attached to a VPC endpoint that limits which principals and actions can use that endpoint. The default policy allows everything.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-access.html"
+  },
+  "Prefix list": {
+    "definition": "A named set of CIDR blocks that can stand in for a destination in a route or a source in a security group rule. AWS keeps one per service for gateway endpoints.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/managed-prefix-lists.html"
+  },
+  "VPC peering": {
+    "definition": "A one-to-one private network link between two VPCs, in the same or different Regions or accounts, that you use by adding routes on both sides.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html",
+    "aliases": ["peering"]
+  },
+  "Transitive routing": {
+    "definition": "Sending traffic through a middle network to reach a third one. VPC peering does not support it: peered VPCs only reach each other.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-basics.html"
+  },
+  "Private DNS": {
+    "definition": "An interface endpoint option that makes the service's usual public name resolve to the endpoint's private addresses inside your VPC, so applications need no change.",
+    "url": "https://docs.aws.amazon.com/vpc/latest/privatelink/privatelink-access-aws-services.html"
+  },
+  "Elastic Load Balancing": {
+    "definition": "The AWS service family that spreads incoming traffic across healthy targets in several Availability Zones. It includes the Application, Network and Gateway Load Balancers.",
+    "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/what-is-load-balancing.html"
+  },
+  "ALB": {
+    "definition": "Application Load Balancer: a layer 7 load balancer that routes HTTP and HTTPS requests by host, path, header or query string to target groups.",
+    "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/introduction.html",
+    "aliases": ["Application Load Balancer"]
+  },
+  "NLB": {
+    "definition": "Network Load Balancer: a layer 4 load balancer for TCP, UDP and TLS traffic, built for very high throughput and low latency, with a static IP per AZ.",
+    "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/introduction.html",
+    "aliases": ["Network Load Balancer"]
+  },
+  "LCU": {
+    "definition": "Load Balancer Capacity Unit: the unit an Application Load Balancer is billed in, measuring the busiest of new connections, active connections, processed bytes and rule evaluations.",
+    "url": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+    "aliases": ["LCUs"]
+  },
+  "NLCU": {
+    "definition": "Network Load Balancer Capacity Unit: the unit a Network Load Balancer is billed in, measuring the busiest of new connections or flows, active connections or flows, and processed bytes.",
+    "url": "https://aws.amazon.com/elasticloadbalancing/pricing/",
+    "aliases": ["NLCUs"]
+  },
+  "Target group": {
+    "definition": "The set of targets (instances, IP addresses or Lambda functions) a load balancer listener forwards to, with its own health check.",
+    "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html"
+  },
+  "Health check": {
+    "definition": "A periodic probe a load balancer sends to each target; only targets that pass receive traffic.",
+    "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html"
+  },
+  "EC2": {
+    "definition": "Elastic Compute Cloud: virtual servers (instances) you launch into a subnet and pay for while they run.",
+    "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/concepts.html"
+  },
+  "AMI": {
+    "definition": "Amazon Machine Image: the template of operating system and software an EC2 instance starts from.",
+    "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/AMIs.html"
+  },
+  "Auto Scaling group": {
+    "definition": "A group of EC2 instances whose size AWS keeps between a minimum and a maximum by adding or removing instances, spread across the subnets you choose.",
+    "url": "https://docs.aws.amazon.com/autoscaling/ec2/userguide/auto-scaling-groups.html",
+    "aliases": ["ASG"]
+  },
+  "RDS": {
+    "definition": "Relational Database Service: managed relational databases (MySQL, PostgreSQL and others) where AWS handles backups, patching and failover.",
+    "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html"
+  },
+  "Multi-AZ": {
+    "definition": "An RDS deployment that keeps a standby copy of the database in a second Availability Zone and fails over to it automatically.",
+    "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html",
+    "aliases": ["Multi-AZ deployment"]
+  },
+  "Read replica": {
+    "definition": "A copy of an RDS database that receives changes asynchronously and serves read-only queries, taking read load off the primary.",
+    "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html"
+  },
+  "DB subnet group": {
+    "definition": "The set of subnets, covering at least two Availability Zones, that RDS may place a database instance in.",
+    "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html"
+  },
+  "IOPS": {
+    "definition": "Input/output operations per second: how many separate reads and writes a disk or database volume can complete each second.",
+    "url": "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-io-characteristics.html"
+  },
+  "DynamoDB": {
+    "definition": "A serverless key-value and document database that spreads data over partitions and scales throughput by capacity units.",
+    "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html"
+  },
+  "Partition key": {
+    "definition": "The attribute whose value DynamoDB hashes to decide which partition stores an item. Skewed keys create hot partitions.",
+    "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.CoreComponents.html"
+  },
+  "RCU": {
+    "definition": "Read capacity unit: the DynamoDB measure of read throughput in provisioned mode; one unit covers a set number of reads of a given size and consistency per second.",
+    "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/provisioned-capacity-mode.html",
+    "aliases": ["read capacity unit"]
+  },
+  "WCU": {
+    "definition": "Write capacity unit: the DynamoDB measure of write throughput in provisioned mode.",
+    "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/provisioned-capacity-mode.html",
+    "aliases": ["write capacity unit"]
+  },
+  "Eventual consistency": {
+    "definition": "A read model where a read right after a write may return the old value for a short time before all copies agree.",
+    "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html",
+    "aliases": ["eventually consistent"]
+  },
+  "ElastiCache": {
+    "definition": "Managed in-memory caches (Valkey, Redis OSS, Memcached) placed in your subnets to answer repeated reads faster than a database.",
+    "url": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.html"
+  },
+  "S3": {
+    "definition": "Simple Storage Service: object storage organised in buckets, reached over HTTPS rather than from inside a subnet.",
+    "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html"
+  },
+  "Lambda": {
+    "definition": "A compute service that runs your function code on demand without servers to manage, billed by requests and duration.",
+    "url": "https://docs.aws.amazon.com/lambda/latest/dg/welcome.html"
+  },
+  "Cold start": {
+    "definition": "The extra delay on the first invocation of a Lambda function in a new execution environment while the code and runtime are loaded.",
+    "url": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html"
+  },
+  "Concurrency": {
+    "definition": "For Lambda, the number of function instances serving requests at the same moment; an account-level and per-function ceiling limits it.",
+    "url": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html"
+  },
+  "SQS": {
+    "definition": "Simple Queue Service: a managed message queue that lets one component hand work to another without calling it directly.",
+    "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/welcome.html"
+  },
+  "Dead-letter queue": {
+    "definition": "A queue that receives messages that could not be processed after a set number of attempts, so they can be inspected instead of retried forever.",
+    "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+    "aliases": ["DLQ"]
+  },
+  "Visibility timeout": {
+    "definition": "The period during which SQS hides a message from other consumers after one has received it, giving that consumer time to finish.",
+    "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html"
+  },
+  "API Gateway": {
+    "definition": "A managed front door for APIs that receives HTTP requests, applies throttling, authorisation and caching, and forwards them to a backend.",
+    "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/welcome.html"
+  },
+  "Throttling": {
+    "definition": "Rejecting or slowing requests above an allowed rate so a backend is not overwhelmed; the caller usually receives an HTTP 429 error.",
+    "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html"
+  },
+  "CloudFront": {
+    "definition": "A content delivery network that caches copies of your content at edge locations near users and fetches from your origin on a miss.",
+    "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html"
+  },
+  "Edge location": {
+    "definition": "A CloudFront site close to viewers that serves cached content and forwards cache misses to the origin.",
+    "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html"
+  },
+  "Origin": {
+    "definition": "The server CloudFront fetches content from when it is not in the cache, such as an S3 bucket or a load balancer.",
+    "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistS3AndCustomOrigins.html"
+  },
+  "Cache hit ratio": {
+    "definition": "The share of requests a CDN answers from its cache instead of going to the origin; a higher ratio means less origin load.",
+    "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cache-hit-ratio.html"
+  },
+  "Route 53": {
+    "definition": "The AWS DNS service: it holds hosted zones of records and answers queries, optionally by health or latency.",
+    "url": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/Welcome.html"
+  },
+  "Hosted zone": {
+    "definition": "A container of DNS records for one domain. A public zone answers the internet; a private zone answers only inside the VPCs you associate.",
+    "url": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/hosted-zones-working-with.html"
+  },
+  "Alias record": {
+    "definition": "A Route 53 record that points a name at an AWS resource such as a load balancer or CloudFront distribution, usable at the zone apex.",
+    "url": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html"
+  },
+  "TTL": {
+    "definition": "Time to live: how long a DNS answer may be cached before it must be asked for again.",
+    "url": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-values-basic.html"
+  },
+  "ARN": {
+    "definition": "Amazon Resource Name: the unique string that identifies one AWS resource across all accounts and Regions.",
+    "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference-arns.html"
+  },
+  "IAM role": {
+    "definition": "An identity with permissions that a service or person assumes temporarily, so no long-lived keys are stored on an instance.",
+    "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles.html"
+  },
+  "Service quota": {
+    "definition": "A default ceiling AWS puts on a resource count or rate in an account and Region. Many can be raised on request; some cannot.",
+    "url": "https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html",
+    "aliases": ["quota", "quotas"]
+  },
+  "p99": {
+    "definition": "The 99th percentile: the latency that 99 of every 100 requests beat. It shows the slow tail that an average hides.",
+    "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html",
+    "aliases": ["p99 latency", "percentile"]
+  },
+  "CloudWatch": {
+    "definition": "The AWS monitoring service that collects metrics, logs and alarms from resources.",
+    "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/WhatIsCloudWatch.html"
+  },
+  "Cross-AZ traffic": {
+    "definition": "Data sent between resources in different Availability Zones of one Region. It is billed per GB, unlike traffic that stays inside one AZ.",
+    "url": "https://aws.amazon.com/vpc/pricing/",
+    "aliases": ["cross-AZ data transfer"]
+  },
+  "Data transfer": {
+    "definition": "The bytes that leave a resource, billed by where they go: the internet, another Region, another AZ or inside one AZ.",
+    "url": "https://aws.amazon.com/ec2/pricing/on-demand/"
+  }
+}
