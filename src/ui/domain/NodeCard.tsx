@@ -1,4 +1,4 @@
-import { CircleCheck, OctagonX, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CornerRightDown, Flame, OctagonX, TriangleAlert } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '../cn'
 import { Meter, type Status } from '../primitives/Progress'
@@ -27,6 +27,11 @@ export interface NodeCardProps extends Omit<ComponentProps<'div'>, 'children'> {
   badge?: string
   /** 0..1 or more; shows a utilisation bar. */
   utilization?: number
+  /**
+   * Where the trouble is during a run: `bottleneck` (this node's own limit fails requests) or
+   * `affected` (its requests fail further down the path), with the words to show.
+   */
+  flag?: { kind: 'bottleneck' | 'affected'; text: string }
   /** Slot at the right edge (a settings or lesson button). */
   actions?: ReactNode
 }
@@ -34,6 +39,14 @@ export interface NodeCardProps extends Omit<ComponentProps<'div'>, 'children'> {
 const VALIDATION = {
   warning: { Icon: TriangleAlert, text: 'Warning', color: 'text-warn-fg' },
   error: { Icon: OctagonX, text: 'Error', color: 'text-fail-fg' },
+} as const
+
+const FLAG = {
+  bottleneck: { Icon: Flame, className: 'bg-fail-solid text-on-solid' },
+  affected: {
+    Icon: CornerRightDown,
+    className: 'border border-warn-border bg-warn-subtle text-warn-fg',
+  },
 } as const
 
 const RUN = {
@@ -59,12 +72,16 @@ export function NodeCard({
   run,
   badge,
   utilization,
+  flag,
   actions,
   className,
   ...props
 }: NodeCardProps) {
   const status = validation ? VALIDATION[validation] : run ? RUN[run] : undefined
-  const states = [selected && 'selected', status?.text.toLowerCase()].filter(Boolean).join(', ')
+  const states = [selected && 'selected', status?.text.toLowerCase(), flag?.text]
+    .filter(Boolean)
+    .join(', ')
+  const flagStyle = flag ? FLAG[flag.kind] : undefined
   return (
     // biome-ignore lint/a11y/useSemanticElements: a node is a labelled grouping of canvas content, not a form fieldset
     <div
@@ -77,6 +94,7 @@ export function NodeCard({
       data-dimmed={dimmed || undefined}
       data-validation={validation}
       data-run={run}
+      data-flag={flag?.kind}
       {...props}
     >
       <div className="flex items-center gap-2">
@@ -102,6 +120,20 @@ export function NodeCard({
         ) : null}
         {actions}
       </div>
+      {flag && flagStyle ? (
+        <span
+          className={cn(
+            'inline-flex max-w-full items-start gap-1 self-start rounded-lg px-2 py-0.5 text-xs leading-4 font-semibold',
+            flagStyle.className,
+          )}
+          data-testid="node-flag"
+          data-kind={flag.kind}
+          title={flag.text}
+        >
+          <flagStyle.Icon className="mt-0.5 size-3 shrink-0" aria-hidden />
+          <span className="break-words">{flag.text}</span>
+        </span>
+      ) : null}
       {badge ? (
         <span className="self-start rounded-full bg-surface-sunken px-2 py-0.5 text-xs font-medium text-fg-muted">
           {badge}

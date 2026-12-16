@@ -1,4 +1,4 @@
-import { Pause, Play, RotateCcw, SkipForward, Square } from 'lucide-react'
+import { FastForward, Pause, Play, RotateCcw, SkipForward, Square } from 'lucide-react'
 import { Button, IconButton, Select } from '@/ui'
 import { MAX_SPEED, MIN_SPEED } from './engine'
 import { formatClock } from './format'
@@ -19,6 +19,8 @@ export function RunControls() {
   const step = useSimStore((s) => s.step)
   const stop = useSimStore((s) => s.stop)
   const setSpeed = useSimStore((s) => s.setSpeed)
+  const walking = useSimStore((s) => s.walk !== null)
+  const skipWalk = useSimStore((s) => s.skipWalk)
   const stale = useIsStale()
 
   const busy = phase !== 'idle'
@@ -26,11 +28,13 @@ export function RunControls() {
   const playing = hasRun && playback.playing
   const atStart = hasRun && playback.position === 0
   const finished = hasRun && playback.finished
-  const toggle = playing
-    ? { label: t('sim.controls.pause'), icon: <Pause />, onClick: pause }
-    : finished || atStart
-      ? { label: t('sim.controls.replay'), icon: <RotateCcw />, onClick: play }
-      : { label: t('sim.controls.resume'), icon: <Play />, onClick: resume }
+  const toggle = walking
+    ? { label: t('sim.controls.skipIntro'), icon: <FastForward />, onClick: skipWalk }
+    : playing
+      ? { label: t('sim.controls.pause'), icon: <Pause />, onClick: pause }
+      : finished || atStart
+        ? { label: t('sim.controls.replay'), icon: <RotateCcw />, onClick: play }
+        : { label: t('sim.controls.resume'), icon: <Play />, onClick: resume }
 
   return (
     <>
@@ -61,7 +65,7 @@ export function RunControls() {
         label={t('sim.controls.stop')}
         icon={<Square />}
         size="sm"
-        disabled={!busy && !(hasRun && playback.position > 0)}
+        disabled={!busy && !walking && !(hasRun && playback.position > 0)}
         onClick={stop}
       />
       <Select
@@ -72,6 +76,10 @@ export function RunControls() {
         onValueChange={(v) => setSpeed(Number(v))}
         options={SPEEDS.map((s) => ({ value: String(s), label: `${s}×`, textValue: `${s}x` }))}
       />
+      {/* Always mounted, so screen readers announce the text when it appears. */}
+      <span aria-live="polite" className="sr-only">
+        {walking ? t('sim.controls.walking') : ''}
+      </span>
       <span
         role="timer"
         aria-label={t('sim.controls.clock')}

@@ -264,3 +264,138 @@ test.describe('the golden run on the real canvas', () => {
     })
   }
 })
+
+test.describe('the request flow on the canvas', () => {
+  const nodeById = (page: Page, id: string) =>
+    page.locator(`[data-testid="resource-node"][data-node-id="${id}"]`)
+
+  async function runSingleEc2At1M(page: Page) {
+    await openTemplate(page, 'single-ec2', 'Single EC2 web server')
+    await showLoadPanel(page)
+    await loadPanel(page).getByRole('button', { name: 'Set the target to 1 M req/s' }).click()
+    await run(page)
+  }
+
+  test('REQ-004.11 a request walks the path first, then dots flow and the EC2 is the bottleneck', async ({
+    page,
+  }) => {
+    // The walk lasts about a second, so record what the canvas showed instead of racing it.
+    await page.addInitScript(() => {
+      const seen = { pulse: false, traced: false, legend: false }
+      ;(window as unknown as { __walk: typeof seen }).__walk = seen
+      document.addEventListener('DOMContentLoaded', () => {
+        new MutationObserver(() => {
+          seen.pulse ||= document.querySelector('[data-testid="edge-pulse"]') !== null
+          seen.traced ||= document.querySelector('[data-traced="true"]') !== null
+          seen.legend ||=
+            document
+              .querySelector('[data-testid="run-legend"]')
+              ?.textContent?.includes('One request walks the path') ?? false
+        }).observe(document.body, { subtree: true, childList: true, attributes: true })
+      })
+    })
+    await runSingleEc2At1M(page)
+
+    // The path walk: a bright dot crosses a hop, the lit nodes glow, the legend says what it is.
+    const legend = page.getByTestId('run-legend')
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __walk: object }).__walk), {
+        timeout: 20_000,
+      })
+      .toEqual({ pulse: true, traced: true, legend: true })
+
+    // The load: dots on the users -> web-server edge, some of them bursting red at the server.
+    await expect(page.getByTestId('edge-particle').first()).toBeAttached({ timeout: 20_000 })
+    await expect(legend).toContainText('Bottleneck: its own limit fails requests')
+    const web = resourceNode(page, 'ec2').first()
+    await expect(web.getByTestId('node-flag')).toHaveText('Bottleneck: CPU', { timeout: 20_000 })
+    await expect(web).toHaveAttribute('data-heat', 'critical')
+    await expect(
+      page.locator('[data-testid="edge-particle"][data-outcome="fail"]').first(),
+    ).toBeAttached()
+    await expect(resourceNode(page, 'clients').first().getByTestId('node-flag')).toHaveText(
+      'Affected by web-server',
+    )
+    // The dots really move: the same dot is somewhere else a moment later.
+    // At 1 M req/s a t3.micro fails almost every request, so most dots are red: any dot will do.
+    const dot = page.getByTestId('edge-particle').first()
+    const at = () => dot.evaluate((g) => g.getBoundingClientRect().toJSON() as DOMRect)
+    const before = await at()
+    await page.waitForTimeout(300)
+    const after = await at()
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(2)
+
+    // Pause freezes them where they are.
+    const group = page.getByRole('group', { name: 'Run' })
+    await group.getByRole('button', { name: 'Pause' }).click()
+    await expect(page.getByTestId('canvas')).toHaveAttribute('data-sim-paused', 'true')
+    const held = await at()
+    await page.waitForTimeout(300)
+    const stillHeld = await at()
+    expect(Math.hypot(stillHeld.x - held.x, stillHeld.y - held.y)).toBeLessThan(0.5)
+
+    // Stop clears the dots, the flags and the legend.
+    await page.getByRole('group', { name: 'Run' }).getByRole('button', { name: 'Stop' }).click()
+    await expect(page.getByTestId('edge-particle')).toHaveCount(0)
+    await expect(page.getByTestId('node-flag')).toHaveCount(0)
+    await expect(legend).toHaveCount(0)
+  })
+
+  test('REQ-004.11 REQ-006.5 the highly available web app shows the database as the bottleneck', async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await expect(gallery(page)).toBeVisible()
+    await gallery(page)
+      .locator('li[data-template-id="ha-web"]')
+      .getByRole('button', { name: 'Open template: Highly available web app' })
+      .click()
+    await expect(gallery(page)).toHaveCount(0)
+    await expect(nodeById(page, 'db')).toBeVisible()
+
+    // At 1x, pause as soon as the database gives way: later the fleet saturates too while it
+    // scales out, and the upstream nodes then name the fleet, the nearer bottleneck.
+    const group = page.getByRole('group', { name: 'Run' })
+    await group.getByRole('combobox', { name: 'Playback speed' }).click()
+    await page.getByRole('option', { name: '1×' }).click()
+    await page.getByRole('button', { name: 'Run suggested load' }).click()
+    await expect(nodeById(page, 'db').getByTestId('node-flag')).toHaveText(
+      'Bottleneck: connections',
+      { timeout: 30_000 },
+    )
+    await group.getByRole('button', { name: 'Pause' }).click()
+    await expect(nodeById(page, 'web-fleet').getByTestId('node-flag')).toHaveText(
+      'Affected by orders-db',
+    )
+    await expect(nodeById(page, 'alb').getByTestId('node-flag')).toHaveText('Affected by orders-db')
+    // Saturated first, then refusing: once the connections run out, the red bursts are on the
+    // way into the database.
+    await group.getByRole('combobox', { name: 'Playback speed' }).click()
+    await page.getByRole('option', { name: '10×' }).click()
+    await group.getByRole('button', { name: 'Resume' }).click()
+    await expect(
+      page
+        .locator(
+          '.react-flow__edge[data-id="e-fleet-db"] [data-testid="edge-particle"][data-outcome="fail"]',
+        )
+        .first(),
+    ).toBeAttached({ timeout: 20_000 })
+  })
+
+  test('REQ-004.11 with reduced motion nothing moves, and the words stay', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await runSingleEc2At1M(page)
+    const web = resourceNode(page, 'ec2').first()
+    await expect(web.getByTestId('node-flag')).toHaveText('Bottleneck: CPU', { timeout: 30_000 })
+    // Pausing holds the dots still as well (checked here with the dots hidden: the clock stops).
+    const group = page.getByRole('group', { name: 'Run' })
+    await group.getByRole('button', { name: 'Pause' }).click()
+    await expect(page.getByTestId('canvas')).toHaveAttribute('data-sim-paused', 'true')
+    await group.getByRole('button', { name: 'Resume' }).click()
+    await expect(page.getByTestId('canvas')).not.toHaveAttribute('data-sim-paused', 'true')
+    await expect(page.getByTestId('edge-particles').first()).toBeAttached()
+    await expect(page.getByTestId('edge-particles').first()).toHaveCSS('display', 'none')
+    await expect(web).toHaveCSS('animation-name', 'none')
+    await expect(page.getByTestId('run-legend')).toBeVisible()
+  })
+})

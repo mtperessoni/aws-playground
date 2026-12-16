@@ -1,8 +1,9 @@
 import { Panel, useViewport } from '@xyflow/react'
-import { Maximize, Minus, Plus, X } from 'lucide-react'
+import { CornerRightDown, Flame, Maximize, Minus, Plus, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { getComponent } from '@/core/catalog/registry'
 import { explain } from '@/core/i18n'
+import { useOverlayStore } from '@/core/shell/overlayStore'
 import { useDesignStore } from '@/core/store/designStore'
 import {
   Button,
@@ -185,6 +186,61 @@ export function ZoomControls() {
           onClick={() => getCanvasBridge()?.fitView()}
         />
       </div>
+    </Panel>
+  )
+}
+
+function Dot({ className, r }: { className: string; r: number }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden className="shrink-0">
+      <circle cx="7" cy="7" r={r} className={className} />
+    </svg>
+  )
+}
+
+/**
+ * What the run paints on the canvas, in words (REQ-004.11): shown while a run or its path walk is
+ * on screen, above the zoom controls, so the dots, the glow and the flags never need guessing.
+ */
+export function RunLegend() {
+  const walking = useOverlayStore((s) => Object.values(s.nodes).some((n) => n.traced))
+  const running = useOverlayStore(
+    (s) => !walking && Object.values(s.edges).some((e) => e.particles !== undefined),
+  )
+  if (!walking && !running) return null
+  return (
+    <Panel position="bottom-left" className="canvas-legend" style={{ marginBottom: 64 }}>
+      <section
+        aria-label="Simulation legend"
+        data-testid="run-legend"
+        className="flex flex-col gap-1 rounded-lg border border-border bg-surface-raised px-2.5 py-2 text-xs text-fg shadow-sm"
+      >
+        {walking ? (
+          <p className="flex items-center gap-2">
+            <Dot className="canvas-pulse" r={5} />
+            One request walks the path before the load starts
+          </p>
+        ) : (
+          <>
+            <p className="flex items-center gap-2">
+              <Dot className="canvas-particle" r={4} />
+              Requests flowing: more dots, more req/s
+            </p>
+            <p className="flex items-center gap-2">
+              <Dot className="canvas-particle-burst" r={5.5} />
+              Requests failing where they burst
+            </p>
+            <p className="flex items-center gap-2">
+              <Flame className="size-3.5 shrink-0 text-fail-fg" aria-hidden />
+              Bottleneck: its own limit fails requests
+            </p>
+            <p className="flex items-center gap-2">
+              <CornerRightDown className="size-3.5 shrink-0 text-warn-fg" aria-hidden />
+              Affected: requests fail further down
+            </p>
+          </>
+        )}
+      </section>
     </Panel>
   )
 }

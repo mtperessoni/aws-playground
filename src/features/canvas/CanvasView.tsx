@@ -47,7 +47,7 @@ import {
   validationByNode,
 } from './mapping'
 import { ContainerNodeView, ResourceNodeView } from './nodes'
-import { DeleteConfirm, NoticeCard, ZoomControls } from './overlays'
+import { DeleteConfirm, NoticeCard, RunLegend, ZoomControls } from './overlays'
 import { useCanvasShortcuts } from './shortcuts'
 import { type CanvasBridge, getCanvasBridge, setCanvasBridge, useCanvasUi } from './store'
 import { connectionAnswers, placementAnswers } from './verdicts'
@@ -87,6 +87,7 @@ function CanvasFlow() {
   const overlayNodes = useOverlayStore((s) => s.nodes)
   const overlayEdges = useOverlayStore((s) => s.edges)
   const virtualEdges = useOverlayStore((s) => s.virtualEdges)
+  const overlayPaused = useOverlayStore((s) => s.paused)
   const drag = useCanvasUi((s) => s.drag)
   const connect = useCanvasUi((s) => s.connect)
   const livePositions = useCanvasUi((s) => s.livePositions)
@@ -367,6 +368,16 @@ function CanvasFlow() {
     useCanvasUi.getState().setConnect(null)
   }
 
+  // A paused run holds its dots still: SMIL runs on each SVG's own clock, so pause every one,
+  // again after a step redraws them.
+  useEffect(() => {
+    if (!overlayEdges) return
+    for (const svg of rootRef.current?.querySelectorAll('svg') ?? []) {
+      if (overlayPaused) svg.pauseAnimations?.()
+      else svg.unpauseAnimations?.()
+    }
+  }, [overlayPaused, overlayEdges])
+
   const onMove = (_: unknown, vp: { zoom: number }) => {
     rootRef.current?.style.setProperty('--zoom', String(vp.zoom))
   }
@@ -379,6 +390,7 @@ function CanvasFlow() {
       ref={rootRef}
       className="canvas-flow relative size-full"
       data-testid="canvas"
+      data-sim-paused={overlayPaused || undefined}
       data-drop-root={drag ? (drag.rootAccepts ? 'accepts' : 'refuses') : undefined}
     >
       <ContextMenu>
@@ -444,6 +456,7 @@ function CanvasFlow() {
                 style={{ width: 168, height: 112 }}
               />
               <ZoomControls />
+              <RunLegend />
             </ReactFlow>
           </div>
         </ContextMenuTrigger>

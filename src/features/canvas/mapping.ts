@@ -2,7 +2,12 @@ import type { Edge, Node } from '@xyflow/react'
 import { getComponent } from '@/core/catalog/registry'
 import type { Design, DesignEdge, DesignNode, Point, Size } from '@/core/design/schema'
 import type { Finding } from '@/core/rules/types'
-import type { EdgeOverlay, NodeOverlay, VirtualEdge } from '@/core/shell/overlayStore'
+import type {
+  EdgeOverlay,
+  EdgeParticles,
+  NodeOverlay,
+  VirtualEdge,
+} from '@/core/shell/overlayStore'
 import type { BoundaryKind, BoundaryState, CategoryId, EdgeKind } from '@/ui'
 import { isContainerType, LEAF_SIZE, layoutOf, minSizes } from './geometry'
 import type { DragState } from './store'
@@ -56,6 +61,10 @@ export type FlowEdgeData = {
   /** Thickness multiplier from the requests per second flowing through the edge. */
   weight: number
   virtual: boolean
+  /** Requests drawn as dots travelling the edge while a run plays. */
+  particles?: EdgeParticles
+  /** The path walk is crossing this edge now. */
+  pulse?: boolean
 }
 export type FlowEdge = Edge<FlowEdgeData, 'flow'>
 
@@ -402,6 +411,8 @@ export function buildFlowEdges(
         animated: overlay?.animated,
         weight: rps ? Math.min(3, 1 + Math.log10(1 + rps) / 3) : 1,
         virtual: false,
+        particles: overlay?.particles,
+        pulse: overlay?.pulse,
       },
     }
     cache.set(e.id, { sig, edge })

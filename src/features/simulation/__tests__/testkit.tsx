@@ -53,6 +53,9 @@ export function setup(options: { network?: 'public' | 'private' } = {}) {
   else publicNetwork()
   act(() => {
     useSimStore.getState().reset()
+    // Playback tests count simulated seconds against wall time at 1x, from the first tick. The
+    // app's defaults (10x, the path walk first) have their own tests in `walk.test.tsx`.
+    useSimStore.setState({ speed: 1, pathWalk: false })
     useDesignStore.getState().load(createDesign('Test design'))
     useOverlayStore.getState().clear()
     useSelectionStore.getState().clear()

@@ -116,12 +116,17 @@ export const ResourceNodeView = memo(function ResourceNodeView({
         run={overlay?.status}
         badge={overlay?.badge}
         utilization={overlay?.utilization}
+        flag={
+          overlay?.role && overlay.flag ? { kind: overlay.role, text: overlay.flag } : undefined
+        }
         className="w-40"
         data-testid="resource-node"
         data-node-id={data.nodeId}
         data-parent-id={data.parentId}
         data-type={data.typeId}
         data-connect={data.connect}
+        data-heat={overlay?.heat}
+        data-traced={overlay?.traced || undefined}
       />
       {renaming ? <RenameInput nodeId={data.nodeId} initial={data.name} /> : null}
       <Handles receiveOnly={data.external} />
