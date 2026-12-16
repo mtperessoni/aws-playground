@@ -1,0 +1,172 @@
+/*
+ * The canvas: React Flow's structural CSS (imported in CanvasView) dressed with the design
+ * system's tokens. No colour is written here; every value is a token or a React Flow variable
+ * pointed at one.
+ */
+
+.canvas-flow {
+  --zoom: 1;
+  /* Container labels keep their on-screen size down to the minimum readable zoom (REQ-001.12). */
+  --label-scale: min(1.75, max(1, calc(1 / var(--zoom))));
+}
+
+.canvas-flow .react-flow {
+  --xy-background-color: var(--bg);
+  --xy-background-pattern-dots-color: var(--border-strong);
+  --xy-edge-stroke: var(--edge-traffic);
+  --xy-edge-stroke-width: 2;
+  --xy-connectionline-stroke: var(--node-selected);
+  --xy-connectionline-stroke-width: 2;
+  --xy-selection-background-color: var(--primary-subtle);
+  --xy-selection-border: 1px dashed var(--primary-border);
+  --xy-resize-background-color: var(--node-selected);
+  --xy-minimap-background-color: var(--surface-raised);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--bg) 72%, transparent);
+  --xy-minimap-mask-stroke-color: var(--node-selected);
+  --xy-minimap-mask-stroke-width: 2;
+  --xy-minimap-node-background-color: var(--border-strong);
+  --xy-minimap-node-stroke-color: transparent;
+  --xy-attribution-background-color: transparent;
+  color: var(--fg);
+}
+
+.canvas-flow .react-flow__attribution {
+  color: var(--fg-subtle);
+  font-size: 11px;
+}
+.canvas-flow .react-flow__attribution a {
+  color: inherit;
+}
+
+.canvas-flow .react-flow__minimap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+/* Arrow heads are defined once, outside the React Flow viewport. */
+.canvas-markers {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Containers keep the size of their label readable while zoomed out. */
+.canvas-flow [data-testid="boundary-label"] {
+  transform: scale(var(--label-scale));
+  transform-origin: left bottom;
+}
+
+/* A selected container: its boundary has no selection state of its own. */
+.canvas-flow .ui-boundary[data-selected="true"] {
+  outline: 2px solid var(--node-selected);
+  outline-offset: 3px;
+}
+
+/* Handles: four to start a connection, one invisible one covering the node to receive it. */
+.canvas-flow .react-flow__handle.canvas-handle {
+  width: 10px;
+  height: 10px;
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--radius-full);
+  border: 2px solid var(--surface-raised);
+  background: var(--node-selected);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+.canvas-flow.canvas-connecting .react-flow__handle.canvas-handle {
+  opacity: 1;
+}
+.canvas-flow .react-flow__handle.canvas-target-handle {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  transform: none;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+.canvas-flow.canvas-connecting .react-flow__handle.canvas-target-handle {
+  pointer-events: all;
+}
+.canvas-flow .react-flow__node:hover .canvas-handle,
+.canvas-flow .react-flow__node.selected .canvas-handle,
+.canvas-flow .react-flow__node:focus-within .canvas-handle {
+  opacity: 1;
+}
+
+/* While a connection is dragged: valid targets ring, the rest recede. */
+.canvas-flow .ui-node[data-connect="valid"],
+.canvas-flow .ui-boundary[data-connect="valid"] {
+  box-shadow:
+    0 0 0 3px var(--state-accept-bg),
+    0 0 0 4px var(--state-accept-ring);
+}
+.canvas-flow .ui-node[data-connect="invalid"] {
+  opacity: 0.45;
+}
+.canvas-flow .ui-boundary[data-connect="invalid"][data-state="default"] {
+  opacity: 0.6;
+}
+
+/* Space held: the whole canvas pans, even over nodes. Shift held: containers let a marquee through. */
+.canvas-flow.canvas-panning .react-flow__node,
+.canvas-flow.canvas-panning .react-flow__edge {
+  /* biome-ignore lint/complexity/noImportantStyles: React Flow sets pointer-events inline on every node */
+  pointer-events: none !important;
+}
+.canvas-flow.canvas-panning .react-flow__pane::before {
+  cursor: grab;
+}
+.canvas-flow.canvas-selecting .react-flow__node-container {
+  /* biome-ignore lint/complexity/noImportantStyles: React Flow sets pointer-events inline on every node */
+  pointer-events: none !important;
+}
+
+/* Resizing a container: a wide, easy to hit edge and a corner handle. */
+.canvas-flow .react-flow__resize-control.line {
+  border-width: 0;
+  background: transparent;
+}
+.canvas-flow .react-flow__resize-control.line.right {
+  width: 10px;
+}
+.canvas-flow .react-flow__resize-control.line.bottom {
+  height: 10px;
+}
+.canvas-flow .react-flow__resize-control.line:hover {
+  background: var(--node-selected-halo);
+}
+.canvas-flow .react-flow__resize-control.handle {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface-raised);
+  border-radius: var(--radius-sm);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-edge-animated {
+    /* biome-ignore lint/complexity/noImportantStyles: the edge stroke is set inline from its kind */
+    stroke-dasharray: 6 6 !important;
+    animation: canvas-dash 0.7s linear infinite;
+  }
+}
+@keyframes canvas-dash {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+/* The ghost flies back to the palette when a drop is refused. */
+.canvas-ghost[data-returning] {
+  transition:
+    transform var(--duration-slow) var(--ease-standard),
+    opacity var(--duration-slow) var(--ease-standard);
+}
