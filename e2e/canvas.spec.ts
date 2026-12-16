@@ -214,7 +214,22 @@ test.describe('canvas builder (PRD-001 Build)', () => {
     expect(after.ec2.x - after.vpc.x).toBeCloseTo(before.ec2.x - before.vpc.x, 0)
 
     // Grow the VPC with its corner handle, then shrink it far below its children: it stops at their box.
-    await vpcWrapper.click({ position: { x: 60, y: before.vpc.height - 14 } })
+    // The settings panel opens on selection and narrows the canvas: zoom out so the handle stays visible.
+    await page.getByTestId('zoom-level').click()
+    await page.getByRole('menuitem', { name: '50%', exact: true }).click()
+    await expect(page.getByTestId('zoom-level')).toHaveText('50%')
+    // The zoom is animated: wait until the VPC stops changing size.
+    let last = -1
+    await expect
+      .poll(async () => {
+        const w = (await box(node(page, 'vpc'))).width
+        const settled = Math.abs(w - last) < 0.5
+        last = w
+        return settled
+      })
+      .toBe(true)
+    const base = await box(node(page, 'vpc'))
+    await vpcWrapper.click({ position: { x: base.width / 2, y: 6 } })
     const dragHandle = async (to: Pt) => {
       const h = await box(vpcWrapper.locator('.react-flow__resize-control.handle'))
       await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2)
@@ -225,7 +240,7 @@ test.describe('canvas builder (PRD-001 Build)', () => {
     const grownFrom = await box(vpcWrapper.locator('.react-flow__resize-control.handle'))
     await dragHandle({ x: grownFrom.x + 120, y: grownFrom.y + 80 })
     const grown = await box(node(page, 'vpc'))
-    expect(grown.width).toBeGreaterThan(after.vpc.width + 40)
+    expect(grown.width).toBeGreaterThan(base.width + 40)
     await dragHandle({ x: grown.x + 60, y: grown.y + 60 })
     const small = await box(node(page, 'vpc'))
     expect(small.width).toBeLessThan(grown.width)
