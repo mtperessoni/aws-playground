@@ -43,8 +43,15 @@ export function applyConfigPatch(nodeId: string, patch: JsonObject): EditOutcome
       // List positions are left out of the path: removing or moving a row must not make an old issue look new.
       const sig = (i: { path: PropertyKey[]; message: string }) =>
         `${i.path.filter((p) => typeof p !== 'number').join('.')}|${i.message}`
-      const known = new Set(before.success ? [] : before.error.issues.map(sig))
-      const fresh = after.error.issues.filter((i) => !known.has(sig(i)))
+      // Count them: a second bad row with the same problem as an existing bad row is a new issue.
+      const budget = new Map<string, number>()
+      for (const i of before.success ? [] : before.error.issues)
+        budget.set(sig(i), (budget.get(sig(i)) ?? 0) + 1)
+      const fresh = after.error.issues.filter((i) => {
+        const left = budget.get(sig(i)) ?? 0
+        if (left > 0) budget.set(sig(i), left - 1)
+        return left === 0
+      })
       const first = fresh[0]
       if (first) return { committed: false, error: first.message }
     }

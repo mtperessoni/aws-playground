@@ -68,6 +68,7 @@ export function useDraft<T>(committed: T, run: (value: T) => EditOutcome): Draft
       setDraft({ v })
       setOutcome(null)
       pending.current = { v }
+      own.current = false
       cancel()
       if (mode === 'now') flush()
       else timer.current = setTimeout(flush, EDIT_IDLE_MS)
@@ -76,6 +77,7 @@ export function useDraft<T>(committed: T, run: (value: T) => EditOutcome): Draft
   )
 
   const revert = useCallback(() => {
+    own.current = false
     cancel()
     pending.current = null
     setDraft(null)
