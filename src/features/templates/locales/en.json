@@ -1,0 +1,54 @@
+{
+  "templates": {
+    "button": "Templates",
+    "tourButton": "Tour",
+    "tourButtonLabel": "Take the template tour",
+    "dialog": {
+      "title": "Start from a template",
+      "description": "Pick a starting point. A template opens as your own editable copy, with a guided tour you can follow.",
+      "list": "Starter templates",
+      "uses": "Uses",
+      "usesList": "Components used",
+      "open": "Open template",
+      "openTour": "Open with tour",
+      "nextStep": "Next step",
+      "hideNextStep": "Hide next step",
+      "blankTitle": "Blank canvas",
+      "blankDescription": "Start with an empty canvas and build your own design from the palette.",
+      "blankButton": "Start with a blank canvas",
+      "level": {
+        "beginner": "Beginner",
+        "intermediate": "Intermediate"
+      }
+    },
+    "confirm": {
+      "title": "Replace your current design?",
+      "description": "You have unsaved changes. Opening {{name}} replaces the design on the canvas, and the changes are lost.",
+      "blank": "a blank canvas",
+      "confirm": "Replace design",
+      "cancel": "Keep my design"
+    },
+    "opened": "Opened {{name}}",
+    "openedBlank": "Started a blank canvas",
+    "next": {
+      "title": "Next step: {{name}}",
+      "added": "Added",
+      "removed": "Removed",
+      "open": "Open {{name}}",
+      "none": "Nothing changes in the components you use."
+    },
+    "tour": {
+      "region": "Template tour",
+      "step": "Step {{current}} of {{total}}",
+      "back": "Back",
+      "next": "Next",
+      "finish": "Finish",
+      "exit": "Exit tour",
+      "lesson": "Read the lesson: {{name}}",
+      "doneTitle": "You followed a request through {{name}}",
+      "doneBody": "Open the components on the canvas to see their settings, or change something and watch the problems panel.",
+      "close": "Close tour",
+      "keys": "Use the arrow keys to move between steps and Escape to leave."
+    }
+  }
+}
