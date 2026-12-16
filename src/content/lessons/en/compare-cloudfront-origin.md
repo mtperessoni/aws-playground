@@ -2,7 +2,6 @@
 id: compare-cloudfront-origin
 title: CloudFront or the origin directly
 kind: comparison
-scope: global
 summary: Compare serving viewers straight from your origin with putting CloudFront in front of a public origin or of a private VPC origin.
 related: [cloudfront, route53, s3, alb, api-gateway, vpc, internet-gateway, clients]
 ---
@@ -26,21 +25,19 @@ There are two ways to put CloudFront in front. With a public origin, the origin 
 | Content that varies per request | Served fresh every time | Cached only as far as the TTL and cache key allow ([Manage how long content stays in the cache](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Expiration.html)) | Same as a public origin ([Manage how long content stays in the cache](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Expiration.html)) |
 | Edge protection | Attach protections at the origin itself | AWS WAF can protect the distribution ([AWS WAF](https://docs.aws.amazon.com/waf/latest/developerguide/waf-chapter.html)) | AWS WAF can protect the distribution ([AWS WAF](https://docs.aws.amazon.com/waf/latest/developerguide/waf-chapter.html)) |
 
-## Choose X when
-
-### Directly from the origin
+## Choose serving directly from the origin when
 
 - Viewers are few or close to the origin's Region, so an edge cache would add little ([What is CloudFront](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html)).
 - Most responses are unique per request, so a cache would rarely hit ([Cache hit ratio](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cache-hit-ratio.html)).
 - Traffic is internal or not HTTP, which CloudFront does not serve ([What is CloudFront](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html)).
 
-### CloudFront with a public origin
+## Choose CloudFront with a public origin when
 
 - Viewers are spread out and much of the content repeats, such as images, scripts and downloads ([What is CloudFront](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html)).
 - The origin is an S3 bucket or an internet-facing load balancer or API, and you want caching without reworking the network ([Origin settings](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html)).
 - You want to shield the origin from bursts of repeat requests by raising the cache hit ratio ([Cache hit ratio](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cache-hit-ratio.html)).
 
-### CloudFront with a VPC origin
+## Choose CloudFront with a VPC origin when
 
 - You want the load balancer or instances in private subnets, with CloudFront as the single entry point ([VPC origins](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html)).
 - You can give the VPC an internet gateway and the origin a security group that admits CloudFront ([VPC origins](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html)).

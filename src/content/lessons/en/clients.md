@@ -45,7 +45,7 @@ Worked example: connect clients to an internet-facing Application Load Balancer 
 
 ## Limits and quotas
 
-The clients population is a playground concept, so AWS publishes no figures for it. What shapes the outcome are the limits of the entry point the clients hit:
+The clients population is a playground concept, so AWS publishes no figures for it. What shapes the outcome are the ceilings of the entry point the clients hit:
 
 - An Application Load Balancer closes a connection that stays idle for 60 seconds by default ([ALB attributes](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html)).
 - API Gateway throttles each account in a Region at 10,000 requests per second with a burst bucket of 5,000 requests in most Regions ([API Gateway quotas](https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html)).

@@ -2,7 +2,6 @@
 id: compare-rds-dynamodb
 title: RDS vs DynamoDB
 kind: comparison
-scope: global
 summary: Choose between a relational database you size inside your VPC and a serverless key-value table that lives in the Region.
 related: [rds, dynamodb, elasticache, vpc, vpc-endpoint]
 ---
@@ -23,16 +22,14 @@ Both store application data durably, but they are built for different shapes of 
 | Billing shape | Instance hours, storage, backup storage and data transfer ([RDS billing](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/User_DBInstanceBilling.html)) | Per request unit in on-demand mode, or provisioned hourly capacity ([capacity modes](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html)) |
 | Idle cost | The instance bills for its hours even when idle ([RDS billing](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/User_DBInstanceBilling.html)) | On-demand tables with no traffic are not charged for throughput ([on-demand mode](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/on-demand-capacity-mode.html)) |
 
-## Choose X when
-
-### RDS
+## Choose RDS when
 
 - You need joins, multi-table transactions or ad hoc SQL, and your team or application already speaks MySQL, PostgreSQL, MariaDB, Oracle or SQL Server ([engines](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_Limits.html)).
 - The dataset has a clear relational schema that the database should enforce.
 - Your client count is modest and predictable, so the connection cap of the chosen instance class is not a worry ([connection limits](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_Limits.html#RDS_Limits.MaxConnections)).
 - You want the database kept private in your VPC, reachable only from your own tiers ([hiding a DB instance](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html#USER_VPC.Hiding)).
 
-### DynamoDB
+## Choose DynamoDB when
 
 - Access is by primary key at high volume, and latency must stay consistent as you grow ([What is DynamoDB](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html)).
 - Traffic is spiky or hard to forecast and you want to avoid sizing instances ([capacity modes](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html)).

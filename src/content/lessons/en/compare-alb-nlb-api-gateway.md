@@ -2,7 +2,6 @@
 id: compare-alb-nlb-api-gateway
 title: ALB vs NLB vs API Gateway
 kind: comparison
-scope: global
 summary: Compare the Application Load Balancer, the Network Load Balancer and API Gateway to pick the right entry point for your traffic.
 related: [alb, nlb, api-gateway, lambda, ec2, route53, cloudfront, clients]
 ---
@@ -25,21 +24,19 @@ They also combine well. An NLB can take an ALB as its target to add static IPs t
 | API management | Listener rules, not API keys; choose REST APIs for keys ([REST or HTTP APIs](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html)) | Forwards connections, so API management is out of scope ([NLB overview](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/network-load-balancers.html)) | API keys, usage plans and authorizers on REST APIs ([REST or HTTP APIs](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html)) |
 | Cost dimensions | Per hour plus LCU-hour ([ALB metrics](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html#lcu-metric-table)) | Per hour plus capacity-unit hour ([NLB metrics](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-cloudwatch-metrics.html#nlb-lcu-metric-table)) | Per million requests plus data transfer out ([pricing](https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-pricing.html)) |
 
-## Choose X when
-
-### Application Load Balancer
+## Choose an Application Load Balancer when
 
 - You serve a web site or API over HTTP or HTTPS and want path or host based routing to several target groups ([ALB listeners](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-listeners.html)).
 - Your servers run in an Auto Scaling group and should register themselves in a target group ([ALB target groups](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html#registered-targets)).
 - You want Lambda functions behind an ordinary load balancer URL ([Lambda targets](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/lambda-functions.html)).
 
-### Network Load Balancer
+## Choose a Network Load Balancer when
 
 - You carry non-HTTP traffic such as TCP, UDP or TLS passthrough ([NLB target groups](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-target-groups.html#target-group-routing-configuration)).
 - Clients need fixed IP addresses or you want a PrivateLink endpoint service ([NLB with an ALB target](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/application-load-balancer-target.html)).
 - You need an NLB subnet in only one zone, since an NLB accepts one or more zones ([NLB zones](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/availability-zones.html)).
 
-### API Gateway
+## Choose API Gateway when
 
 - You need API keys, per-client throttling, authorizers or request validation without running servers ([REST or HTTP APIs](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html)).
 - You want to write straight to a service such as SQS from an HTTP API, or DynamoDB from a REST API ([HTTP API service integrations](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-aws-services-reference.html), [DynamoDB tutorial](https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-data-transformations-in-api-gateway.html)).

@@ -37,7 +37,7 @@ It is a regional service. A table belongs to a Region, not to a {{VPC}} or a sub
 
 ## Compared with
 
-- **RDS**: RDS is a relational server inside your VPC that you size, with a connection cap. DynamoDB is a regional, serverless table store with no connection limit and a per-partition throughput cap. See the lesson "RDS vs DynamoDB".
+- **RDS**: RDS is a relational server inside your VPC that you size, with a [connection cap that depends on instance memory](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_Limits.html). DynamoDB is a regional, serverless table store that [throttles at the partition level](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html) rather than by connection count. See the lesson "RDS vs DynamoDB".
 - **ElastiCache**: ElastiCache is a volatile in-memory cache in your VPC. DynamoDB is durable storage, and DAX is its own cache for DynamoDB reads that can improve read performance by up to 10 times ([What is DynamoDB](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Introduction.html)).
 - **S3**: S3 stores whole objects, while DynamoDB stores small items you read and write by key. The 400 KB item size limit is the boundary ([quotas](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html)).
 

@@ -58,7 +58,7 @@ Amazon ElastiCache is a managed in-memory data store used as a cache, so repeate
 
 ElastiCache has two billing shapes ([serverless or node-based](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.deployment.html)):
 
-- **Node-based**: you pay per node-hour, whether or not the capacity is used, so a bigger node type or more replicas raises the bill.
+- **Node-based**: you pay for node-hours ([ElastiCache pricing](https://aws.amazon.com/elasticache/pricing/)), whether or not the capacity is used, so a bigger node type or more replicas raises the bill.
 - **Serverless**: you pay for data stored (GB-hours) and for requests (ECPUs).
 - **Purchase options**: node-based clusters can use reserved nodes, which give up to 55 percent off node pricing for a stable node count ([serverless or node-based](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.deployment.html)).
 - **Data transfer**: node-based clusters pay standard data transfer rates when clients and nodes sit in different AZs.

@@ -66,9 +66,9 @@ You can lower the connection cap through the parameter group, and setting it too
 RDS bills along several dimensions, not one price ([DB instance billing](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/User_DBInstanceBilling.html)):
 
 - DB instance hours, set by the instance class, for example db.t3.small or db.m5.large ([DB instance billing](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/User_DBInstanceBilling.html)).
-- Provisioned storage, per GiB per month, and Provisioned IOPS per IOPS per month for the storage types that use them.
-- Backup storage, per GiB per month, covering automated backups and manual snapshots.
-- Data transfer, per GB, in and out to the internet and other Regions.
+- Provisioned storage, billed by the GiB-month, and Provisioned IOPS, billed by the IOPS-month, for the storage types that use them ([RDS billing](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/User_DBInstanceBilling.html)).
+- Backup storage, billed by the GiB-month, covering automated backups and manual snapshots ([RDS billing](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/User_DBInstanceBilling.html)).
+- Data transfer, billed by the GB, in and out to the internet and other Regions ([RDS billing](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/User_DBInstanceBilling.html)).
 - Purchase option: On-Demand pays for the hours you use, while Reserved instances commit to a one-year or three-year term for a discount.
 
 A Multi-AZ deployment keeps a second, synchronous copy running, so size it into your estimate ([Multi-AZ](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html)). Larger classes cost more per hour but also raise the connection cap, because the cap follows memory ([connection limits](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_Limits.html#RDS_Limits.MaxConnections)).

@@ -60,7 +60,7 @@ You own example.com and run an Application Load Balancer for the site, plus an R
 
 - You need to move or cache content. Route 53 returns addresses and does not carry or cache traffic; that is the job of a CDN such as CloudFront ([What is CloudFront](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Introduction.html)).
 - You expect failover to be instant. A resolver may keep serving a cached answer until its TTL runs out, so DNS failover is delayed by the TTL ([Route 53 concepts](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/route-53-concepts.html)).
-- You need to balance requests across targets in real time. A load balancer does that per request; DNS decides per lookup.
+- You need to balance requests across targets in real time. A load balancer decides for each request; DNS decides at each lookup.
 
 ## Compared with
 
