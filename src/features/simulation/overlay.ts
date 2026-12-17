@@ -1,3 +1,4 @@
+import { explain } from '@/core/i18n'
 import type {
   EdgeOverlay,
   EdgeParticles,
@@ -5,6 +6,7 @@ import type {
   VirtualEdge,
 } from '@/core/shell/overlayStore'
 import {
+  blockedKindLabel,
   ERROR_CAUSES,
   type ErrorCause,
   type Frame,
@@ -241,6 +243,7 @@ export function buildOverlay(result: SimulationResult, index: number): Overlay {
     nodes[id] = { ...overlay, status, badge, ...role, ...(heat ? { heat } : {}) }
   }
   const edges: Record<string, EdgeOverlay> = {}
+  const blockedHops = new Map(result.blockedHops.map((h) => [h.edgeId, h]))
   const busy = Object.values(frame.edges).filter((e) => e.rate > 0).length
   const maxDots =
     busy > DOT_BUDGET / MAX_PARTICLES ? Math.max(1, Math.floor(DOT_BUDGET / busy)) : MAX_PARTICLES
@@ -264,7 +267,21 @@ export function buildOverlay(result: SimulationResult, index: number): Overlay {
       blockedShare,
       maxDots,
     )
-    edges[id] = { ...e, label: formatRps(e.rps ?? 0), ...(particles ? { particles } : {}) }
+    const hop = (ef?.blocked ?? 0) > 0 ? blockedHops.get(id) : undefined
+    edges[id] = {
+      ...e,
+      label: formatRps(e.rps ?? 0),
+      ...(particles ? { particles } : {}),
+      ...(hop
+        ? {
+            issue: {
+              text: t('sim.overlay.blockedBy', { kind: blockedKindLabel(hop.via) }),
+              detail: explain(hop.reason),
+              focusNodeId: hop.hopNodeId,
+            },
+          }
+        : {}),
+    }
   }
   // REQ-009.4: telemetry flows of observability agents, drawn as virtual edges.
   return { nodes, edges, virtualEdges: base.virtualEdges }

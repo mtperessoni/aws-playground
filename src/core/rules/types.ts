@@ -66,6 +66,8 @@ export interface Violation {
   why?: Explanation
   /** Distinguishes two findings of the same rule on the same subjects. */
   discriminator?: string
+  /** The node at fault, when it is not the first of `nodeIds`: what "show me" brings into view. */
+  focusNodeId?: string
 }
 
 export interface Finding extends Omit<Violation, 'severity' | 'edgeIds' | 'discriminator'> {

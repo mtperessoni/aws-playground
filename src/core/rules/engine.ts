@@ -39,6 +39,7 @@ export function evaluateDesign(design: Design, rules: readonly Rule[] = listRule
         edgeIds,
         what: v.what,
         why: v.why,
+        ...(v.focusNodeId ? { focusNodeId: v.focusNodeId } : {}),
         docUrl: rule.docUrl,
         assumed: rule.assumed ?? false,
         lesson: rule.lesson,

@@ -35,6 +35,7 @@ import {
 
 export {
   type Assumption,
+  blockedKindLabel,
   ERROR_CAUSES,
   type ErrorCause,
   type FirstFailure,

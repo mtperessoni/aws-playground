@@ -25,7 +25,17 @@ export interface ReachResult {
   blockedAt?: Hop
 }
 
-export type ReachabilityFn = (design: Design, fromId: string, toId: string) => ReachResult
+/** `port`: the destination port to test; otherwise the port on the edge, else any port. */
+export interface ReachQuery {
+  port?: number
+}
+
+export type ReachabilityFn = (
+  design: Design,
+  fromId: string,
+  toId: string,
+  query?: ReachQuery,
+) => ReachResult
 
 /** Facts about the network that other modules' rules need (derived from routes, never a label). */
 export interface NetworkFacts {
@@ -53,8 +63,13 @@ export function registerNetworkFacts(impl: Partial<NetworkFacts>): void {
   facts = { ...fallback, ...impl }
 }
 
-export function canReach(design: Design, fromId: string, toId: string): ReachResult {
-  return facts.canReach(design, fromId, toId)
+export function canReach(
+  design: Design,
+  fromId: string,
+  toId: string,
+  query?: ReachQuery,
+): ReachResult {
+  return facts.canReach(design, fromId, toId, query)
 }
 
 export function isPublicSubnet(design: Design, subnetId: string): boolean {

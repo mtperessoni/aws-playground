@@ -75,6 +75,7 @@
   "sim.overlay.throttled": "Throttled",
   "sim.overlay.timingOut": "Timing out",
   "sim.overlay.blocked": "Blocked",
+  "sim.overlay.blockedBy": "Blocked by the {{kind}}",
   "sim.overlay.failing": "Failing",
   "sim.overlay.bottleneck": "Bottleneck: {{what}}",
   "sim.overlay.affected": "Affected by {{name}}",

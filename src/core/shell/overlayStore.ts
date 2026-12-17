@@ -45,6 +45,14 @@ export interface EdgeParticles {
   blockedShare: number
 }
 
+/** A problem of one edge in words: a short line on the edge, the detail when hovered. */
+export interface EdgeIssueText {
+  text: string
+  detail?: string
+  /** The node to bring into view when the learner asks where the problem is. */
+  focusNodeId?: string
+}
+
 export interface EdgeOverlay {
   status?: OverlayStatus
   /** Requests per second flowing through, drives thickness and the label. */
@@ -54,6 +62,8 @@ export interface EdgeOverlay {
   particles?: EdgeParticles
   /** The hop the path walk is crossing now: one bright dot travels it once. */
   pulse?: boolean
+  /** Why the requests of this edge stop (a blocked hop of a run). */
+  issue?: EdgeIssueText
 }
 
 /** An edge that exists only while an overlay is active (e.g. telemetry to a vendor backend). */

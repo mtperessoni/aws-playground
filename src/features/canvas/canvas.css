@@ -260,3 +260,43 @@
     transform var(--duration-slow) var(--ease-standard),
     opacity var(--duration-slow) var(--ease-standard);
 }
+
+/*
+ * Why the requests of an edge fail or stop, on the edge (REQ-003.21). The words carry the meaning;
+ * the colour only repeats the tone. The full reason is the hover title.
+ */
+.canvas-edge-issue {
+  position: absolute;
+  pointer-events: all;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+  padding: 2px 6px;
+  border: 1px solid var(--warn-indicator);
+  border-radius: 4px;
+  background: var(--surface-raised);
+  color: var(--fg);
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.canvas-edge-issue[data-tone="fail"] {
+  border-color: var(--fail-indicator);
+}
+.canvas-edge-issue svg {
+  flex: none;
+  color: var(--warn-indicator);
+}
+.canvas-edge-issue[data-tone="fail"] svg {
+  color: var(--fail-indicator);
+}
+.canvas-edge-issue span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvas-edge-issue:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

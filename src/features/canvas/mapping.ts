@@ -1,8 +1,10 @@
 import type { Edge, Node } from '@xyflow/react'
 import { getComponent } from '@/core/catalog/registry'
 import type { Design, DesignEdge, DesignNode, Point, Size } from '@/core/design/schema'
+import { explain } from '@/core/i18n'
 import type { Finding } from '@/core/rules/types'
 import type {
+  EdgeIssueText,
   EdgeOverlay,
   EdgeParticles,
   NodeOverlay,
@@ -67,6 +69,8 @@ export type FlowEdgeData = {
   particles?: EdgeParticles
   /** The path walk is crossing this edge now. */
   pulse?: boolean
+  /** Why the requests of this edge fail or stop, shown on the edge. */
+  issue?: EdgeIssue
 }
 export type FlowEdge = Edge<FlowEdgeData, 'flow'>
 
@@ -112,6 +116,35 @@ export function validationByEdge(findings: readonly Finding[]): Map<string, Vali
   for (const f of findings) {
     const level: Validation = f.severity === 'block' ? 'error' : 'warning'
     for (const id of f.edgeIds) if (out.get(id) !== 'error') out.set(id, level)
+  }
+  return out
+}
+
+const focusOf = (id: string | undefined) => (id ? { focusNodeId: id } : {})
+
+/** A problem shown on an edge: a finding of the design, or a hop a run found blocked. */
+export interface EdgeIssue extends EdgeIssueText {
+  tone: 'warn' | 'fail'
+}
+
+/**
+ * The worst finding of each edge, in words (`findings` come sorted, blocks first). Best-practice
+ * advice is not a problem of the edge and is left out.
+ */
+export function edgeIssues(findings: readonly Finding[], design?: Design): Map<string, EdgeIssue> {
+  const targets = new Map(design?.edges.map((e) => [e.id, e.target]) ?? [])
+  const out = new Map<string, EdgeIssue>()
+  for (const f of findings) {
+    if (f.severity === 'advice') continue
+    for (const id of f.edgeIds) {
+      if (out.has(id)) continue
+      out.set(id, {
+        tone: f.severity === 'block' ? 'fail' : 'warn',
+        text: explain(f.what),
+        ...(f.why ? { detail: explain(f.why) } : {}),
+        ...focusOf(f.focusNodeId ?? targets.get(id) ?? f.nodeIds[0]),
+      })
+    }
   }
   return out
 }
@@ -391,6 +424,8 @@ export interface EdgeInputs {
   validation: ReadonlyMap<string, Validation>
   overlay: Readonly<Record<string, EdgeOverlay>>
   virtualEdges: readonly VirtualEdge[]
+  /** The finding of each edge that has one (see `edgeIssues`). */
+  issues?: ReadonlyMap<string, EdgeIssue>
 }
 
 export function buildFlowEdges(
@@ -407,12 +442,17 @@ export function buildFlowEdges(
     const selected = inputs.selected.has(e.id)
     const validation = inputs.validation.get(e.id)
     const overlay = inputs.overlay[e.id]
-    const sig = [e, selected, validation, overlay] as const
+    const finding = inputs.issues?.get(e.id)
+    const sig = [e, selected, validation, overlay, finding] as const
     const hit = cache.get(e.id)
     if (hit && same(hit.sig, sig)) {
       out.push(hit.edge)
       continue
     }
+    // What a run found blocked on this edge outranks what the rules expect of it.
+    const issue: EdgeIssue | undefined = overlay?.issue
+      ? { ...overlay.issue, tone: 'fail' }
+      : finding
     const failing = validation === 'error' || overlay?.status === 'fail'
     const rps = overlay?.rps
     const edge: FlowEdge = {
@@ -429,6 +469,7 @@ export function buildFlowEdges(
         virtual: false,
         particles: overlay?.particles,
         pulse: overlay?.pulse,
+        ...(issue ? { issue } : {}),
       },
     }
     cache.set(e.id, { sig, edge })

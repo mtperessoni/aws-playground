@@ -32,7 +32,7 @@ type Filter = 'all' | 'block' | 'warn' | 'practices'
 /** Select what a finding is about and ask the canvas to bring it into view (REQ-001.10). */
 export function focusFinding(finding: Finding): void {
   const sel = useSelectionStore.getState()
-  const node = finding.nodeIds[0]
+  const node = finding.focusNodeId ?? finding.nodeIds[0]
   if (node) sel.focus(node)
   else if (finding.edgeIds[0]) sel.select({ edgeIds: [finding.edgeIds[0]] })
 }

@@ -1,9 +1,17 @@
-import { BaseEdge, type EdgeProps, getBezierPath, useInternalNode } from '@xyflow/react'
+import {
+  BaseEdge,
+  EdgeLabelRenderer,
+  type EdgeProps,
+  getBezierPath,
+  useInternalNode,
+} from '@xyflow/react'
+import { TriangleAlert } from 'lucide-react'
 import { memo, useEffect, useRef } from 'react'
 import type { EdgeParticles } from '@/core/shell/overlayStore'
+import { useSelectionStore } from '@/core/shell/selectionStore'
 import { edgeStyle } from '@/ui'
 import { floatingEndpoints, type Rect } from './floating'
-import type { FlowEdge } from './mapping'
+import type { EdgeIssue, FlowEdge } from './mapping'
 
 /** Where on the trip a dot that fails at the target bursts, and where a blocked one stops. */
 const ARRIVE_AT = 0.85
@@ -181,6 +189,47 @@ export function EdgeMarkers() {
   )
 }
 
+/** How far below the edge's midpoint the issue sits, so it does not cover the rate label. */
+const ISSUE_OFFSET_Y = 16
+
+/**
+ * Why the requests of an edge fail or stop, on the edge itself: a short line, the full reason on
+ * hover, and a click that brings the component at fault into view.
+ */
+export function EdgeIssueBadge({
+  edgeId,
+  issue,
+  x,
+  y,
+}: {
+  edgeId: string
+  issue: EdgeIssue
+  x: number
+  y: number
+}) {
+  const title = issue.detail ? `${issue.text} ${issue.detail}` : issue.text
+  return (
+    <EdgeLabelRenderer>
+      <button
+        type="button"
+        className="canvas-edge-issue nodrag nopan"
+        data-tone={issue.tone}
+        data-testid="edge-issue"
+        data-edge-id={edgeId}
+        title={title}
+        style={{ transform: `translate(-50%, 0) translate(${x}px, ${y + ISSUE_OFFSET_Y}px)` }}
+        onClick={(event) => {
+          event.stopPropagation()
+          if (issue.focusNodeId) useSelectionStore.getState().focus(issue.focusNodeId)
+        }}
+      >
+        <TriangleAlert aria-hidden size={12} />
+        <span>{issue.text}</span>
+      </button>
+    </EdgeLabelRenderer>
+  )
+}
+
 function rectOf(
   node: ReturnType<typeof useInternalNode>,
   fallback: { width: number; height: number },
@@ -247,6 +296,7 @@ export const FlowEdgeView = memo(function FlowEdgeView({
       />
       {data.particles ? <EdgeParticlesView path={path} particles={data.particles} /> : null}
       {data.pulse ? <EdgePulse path={path} /> : null}
+      {data.issue ? <EdgeIssueBadge edgeId={id} issue={data.issue} x={labelX} y={labelY} /> : null}
     </>
   )
 })

@@ -1,6 +1,5 @@
 import { indexDesign } from '../design/design'
 import type { Design, DesignEdge, DesignNode } from '../design/schema'
-import { canReach } from '../reachability'
 import type { Explanation } from '../rules/types'
 import { assume } from './constants'
 import { buildContext, modelLookup, TRAFFIC_EDGE } from './context'
@@ -8,6 +7,7 @@ import { telemetryOf } from './extensions'
 import { getFaults } from './faults'
 import { ex } from './kinds/common'
 import { passThroughModel } from './kinds/passThrough'
+import { blockedHopOf, edgeReach } from './paths'
 import {
   getLoadProfile,
   type LoadProfile,
@@ -153,56 +153,6 @@ function classify(out: StepOutput, arrival: number): NodeState {
   if (out.utilisation > SATURATED_ABOVE) return 'saturated'
   if (out.utilisation > WARM_ABOVE) return 'warm'
   return 'healthy'
-}
-
-const KIND_LABEL: Record<string, string> = {
-  'security-group': 'security group',
-  route: 'route table',
-  endpoint: 'VPC endpoint',
-  peering: 'VPC peering',
-  gateway: 'gateway',
-  edge: 'connection',
-}
-
-/** The English fallback of an explanation with its `{{params}}` filled in. */
-function fillParams(e: Explanation): string {
-  const params = e.params
-  if (!params) return e.fallback
-  return e.fallback.replace(/\{\{(\w+)\}\}/g, (m, name: string) =>
-    name in params ? String(params[name]) : m,
-  )
-}
-
-function blockedReason(
-  design: Design,
-  edge: DesignEdge,
-  res: ReturnType<typeof canReach>,
-): BlockedHop {
-  const index = indexDesign(design)
-  const hopId = res.blockedAt?.nodeId ?? edge.target
-  const hop = index.node(hopId)
-  const via = res.blockedAt?.via
-  const kind = via ? (KIND_LABEL[via.kind] ?? via.kind) : 'network rules'
-  const reason: Explanation =
-    res.blockedAt?.note ??
-    ex('sim.blocked.default', 'Traffic is blocked at {{hop}} by the {{kind}}.', {
-      hop: hop?.name || hopId,
-      kind,
-    })
-  return {
-    edgeId: edge.id,
-    source: edge.source,
-    target: edge.target,
-    hopNodeId: hopId,
-    via,
-    reason: {
-      ...reason,
-      // The note's `{{params}}` are filled in, and the learner always sees which kind of rule
-      // stopped the traffic, even when the note is terse.
-      fallback: ((text) =>
-        !via || text.toLowerCase().includes(kind) ? text : `${text} (${kind})`)(fillParams(reason)),
-    },
-  }
 }
 
 // ----- outcome algebra (TRD-004 section 4.3) -----
@@ -459,17 +409,7 @@ export class Simulator {
       const target = runtimes.get(e.target)
       if (!source || !target) continue
       // The network module reads the port from the edge; give it the listener's when none is drawn.
-      const port = typeof e.config.port === 'number' ? undefined : target.listenPort
-      const asked =
-        port === undefined
-          ? design
-          : {
-              ...design,
-              edges: design.edges.map((x) =>
-                x === e ? { ...x, config: { ...x.config, port } } : x,
-              ),
-            }
-      const reach = canReach(asked, e.source, e.target)
+      const reach = edgeReach(design, e, target.listenPort)
       const er: EdgeRuntime = {
         edge: e,
         source,
@@ -477,7 +417,7 @@ export class Simulator {
         blocked: !reach.reachable,
         series: { id: e.id, source: e.source, target: e.target, rate: [], blocked: [] },
       }
-      if (er.blocked) this.blockedHops.push(blockedReason(design, e, reach))
+      if (er.blocked) this.blockedHops.push(blockedHopOf(design, e, reach))
       source.outgoing.push(er)
       target.incoming.push(er)
       this.edges.push(er)

@@ -19,6 +19,7 @@ export {
   registerSimExtension,
 } from './extensions'
 export { FaultSchema, getFaults, withFaults } from './faults'
+export { blockedHopOf, blockedKindLabel, edgeReach, listenPortOf, requestEdges } from './paths'
 export {
   type EdgeFrame,
   type Frame,

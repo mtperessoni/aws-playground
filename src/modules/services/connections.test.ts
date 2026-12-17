@@ -389,9 +389,16 @@ const cases: Record<string, Case> = {
 }
 
 describe('conditions on listed pairs: an allowed and a refused case per rule', () => {
-  it('has a case for every condition rule', () => {
+  it('has a case for every condition rule that refuses', () => {
+    // `svc.conn.network-path` only warns and needs the real network module: it is covered by
+    // src/integration/network-path.test.ts.
     const conditionIds = rules
-      .filter((r) => r.id.startsWith('svc.conn.') && !r.id.startsWith('svc.conn.from-'))
+      .filter(
+        (r) =>
+          r.id.startsWith('svc.conn.') &&
+          !r.id.startsWith('svc.conn.from-') &&
+          r.severity === 'block',
+      )
       .map((r) => r.id)
     expect(conditionIds.sort()).toEqual(Object.keys(cases).sort())
   })

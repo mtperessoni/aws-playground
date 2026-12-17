@@ -130,6 +130,36 @@ describe('REQ-004.11 REQ-004.13 the bottleneck on the canvas', () => {
     expect(o.edges.e0_clients_web?.particles?.blockedShare).toBe(1)
     expect(o.edges.e0_clients_web?.particles?.failShare).toBe(0)
   })
+
+  it('REQ-003.21 says on a blocked edge which rule stopped it, why, and where', async () => {
+    load(single1M())
+    await runAndWait()
+    const result = useSimStore.getState().result
+    if (!result) throw new Error('no result')
+    const edge = result.edges.e0_clients_web
+    if (!edge) throw new Error('no edge')
+    const blocked = {
+      ...result,
+      edges: { ...result.edges, e0_clients_web: { ...edge, blocked: [...edge.rate] } },
+      blockedHops: [
+        {
+          edgeId: 'e0_clients_web',
+          source: 'clients',
+          target: 'web',
+          hopNodeId: 'web',
+          via: { kind: 'security-group', id: 'web' },
+          reason: { key: 'r', fallback: 'No inbound rule lets port 443 in.' },
+        },
+      ],
+    }
+    expect(buildOverlay(blocked, 5).edges.e0_clients_web?.issue).toEqual({
+      text: 'Blocked by the security group',
+      detail: 'No inbound rule lets port 443 in.',
+      focusNodeId: 'web',
+    })
+    // No requests stopped at that tick, no issue: the edge says only what the run shows.
+    expect(buildOverlay(result, 5).edges.e0_clients_web?.issue).toBeUndefined()
+  })
 })
 
 describe('REQ-004.11 the bottleneck walk stops where the trouble cannot travel', () => {

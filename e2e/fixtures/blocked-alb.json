@@ -1,0 +1,273 @@
+{
+  "id": "design_df2aec8110",
+  "name": "Blocked ALB",
+  "createdAt": "2026-12-17T12:33:16.606Z",
+  "updatedAt": "2026-12-17T12:33:16.606Z",
+  "nodes": [
+    {
+      "id": "region",
+      "type": "region",
+      "parentId": null,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "name": "us-east-1",
+      "config": {
+        "code": "us-east-1"
+      },
+      "size": {
+        "width": 1308,
+        "height": 640
+      }
+    },
+    {
+      "id": "vpc",
+      "type": "vpc",
+      "parentId": "region",
+      "position": {
+        "x": 24,
+        "y": 36
+      },
+      "name": "app-vpc",
+      "config": {
+        "cidr": "10.0.0.0/16",
+        "enableDnsSupport": true,
+        "enableDnsHostnames": true
+      },
+      "size": {
+        "width": 1260,
+        "height": 536
+      }
+    },
+    {
+      "id": "igw",
+      "type": "internet-gateway",
+      "parentId": "vpc",
+      "position": {
+        "x": 24,
+        "y": 36
+      },
+      "name": "igw",
+      "config": {}
+    },
+    {
+      "id": "az-a",
+      "type": "az",
+      "parentId": "vpc",
+      "position": {
+        "x": 198,
+        "y": 36
+      },
+      "name": "us-east-1a",
+      "config": {
+        "zone": "a"
+      },
+      "size": {
+        "width": 420,
+        "height": 380
+      }
+    },
+    {
+      "id": "az-b",
+      "type": "az",
+      "parentId": "vpc",
+      "position": {
+        "x": 642,
+        "y": 36
+      },
+      "name": "us-east-1b",
+      "config": {
+        "zone": "b"
+      },
+      "size": {
+        "width": 420,
+        "height": 380
+      }
+    },
+    {
+      "id": "sub-a",
+      "type": "subnet",
+      "parentId": "az-a",
+      "position": {
+        "x": 24,
+        "y": 36
+      },
+      "name": "public-a",
+      "config": {
+        "cidr": "10.0.1.0/24",
+        "autoAssignPublicIp": false
+      },
+      "size": {
+        "width": 320,
+        "height": 200
+      }
+    },
+    {
+      "id": "sub-b",
+      "type": "subnet",
+      "parentId": "az-b",
+      "position": {
+        "x": 24,
+        "y": 36
+      },
+      "name": "public-b",
+      "config": {
+        "cidr": "10.0.2.0/24",
+        "autoAssignPublicIp": false
+      },
+      "size": {
+        "width": 320,
+        "height": 200
+      }
+    },
+    {
+      "id": "rtb",
+      "type": "route-table",
+      "parentId": "vpc",
+      "position": {
+        "x": 1086,
+        "y": 36
+      },
+      "name": "public-routes",
+      "config": {
+        "main": false,
+        "routes": [
+          {
+            "destination": "local",
+            "target": "local"
+          },
+          {
+            "destination": "0.0.0.0/0",
+            "target": "igw"
+          }
+        ]
+      }
+    },
+    {
+      "id": "alb",
+      "type": "alb",
+      "parentId": "vpc",
+      "position": {
+        "x": 24,
+        "y": 440
+      },
+      "name": "web-alb",
+      "config": {
+        "scheme": "internet-facing",
+        "subnetIds": ["sub-a", "sub-b"],
+        "listenerProtocol": "HTTPS",
+        "listenerPort": 443,
+        "idleTimeoutSeconds": 60,
+        "deletionProtection": false,
+        "dropInvalidHeaders": false,
+        "accessLogsBucketId": ""
+      }
+    },
+    {
+      "id": "web",
+      "type": "ec2",
+      "parentId": "sub-a",
+      "position": {
+        "x": 24,
+        "y": 36
+      },
+      "name": "web-1",
+      "config": {
+        "instanceType": "t3.micro",
+        "associatePublicIp": false,
+        "ebsEncrypted": true
+      }
+    },
+    {
+      "id": "clients",
+      "type": "clients",
+      "parentId": null,
+      "position": {
+        "x": 0,
+        "y": 688
+      },
+      "name": "Clients",
+      "config": {
+        "clientTimeoutS": 30,
+        "rttMs": 0
+      }
+    },
+    {
+      "id": "zone",
+      "type": "route53",
+      "parentId": null,
+      "position": {
+        "x": 168,
+        "y": 688
+      },
+      "name": "Route 53",
+      "config": {
+        "zoneName": "example.com",
+        "zoneType": "public",
+        "routingPolicy": "simple",
+        "ttlSeconds": 60
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "assoc-a",
+      "source": "sub-a",
+      "target": "rtb",
+      "type": "association",
+      "config": {}
+    },
+    {
+      "id": "assoc-b",
+      "source": "sub-b",
+      "target": "rtb",
+      "type": "association",
+      "config": {}
+    },
+    {
+      "id": "e-clients-zone",
+      "source": "clients",
+      "target": "zone",
+      "type": "traffic",
+      "config": {}
+    },
+    {
+      "id": "e-zone-alb",
+      "source": "zone",
+      "target": "alb",
+      "type": "traffic",
+      "config": {}
+    },
+    {
+      "id": "e-alb-web",
+      "source": "alb",
+      "target": "web",
+      "type": "traffic",
+      "config": {}
+    }
+  ],
+  "extensions": {
+    "simulation": {
+      "profile": {
+        "shape": "constant",
+        "targetRps": 100,
+        "durationS": 30,
+        "rampS": 60,
+        "spike": {
+          "baseFraction": 0.1,
+          "startS": 10,
+          "lengthS": 30
+        },
+        "work": {
+          "readRatio": 0.8,
+          "payloadKB": 2,
+          "cpuMs": 20,
+          "dbQueries": 1,
+          "dbQueryMs": 5,
+          "cacheHitRatio": 0.8
+        }
+      }
+    }
+  }
+}

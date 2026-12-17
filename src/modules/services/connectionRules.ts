@@ -1,6 +1,16 @@
 import type { DesignNode } from '@/core/design/schema'
 import { canReach } from '@/core/reachability'
 import type { Rule, RuleContext, Violation } from '@/core/rules/types'
+import { discoverSimModels } from '@/core/sim/discover'
+import {
+  blockedHopOf,
+  blockedKindLabel,
+  edgeReach,
+  listenPortOf,
+  requestEdges,
+} from '@/core/sim/paths'
+import { getLoadProfile, parseLoadProfile } from '@/core/sim/profile'
+import { getSimModel } from '@/core/sim/registry'
 import { allowedTargets, findConnection } from './connections'
 import { CLIENTS_ID, isServiceId, NETWORK_EXEMPT_IDS, NON_VPC_CALLEE_IDS, SERVICE_IDS } from './ids'
 import {
@@ -512,6 +522,43 @@ const egressVpcLambda: Rule = {
   },
 }
 
+interface EntryProblem {
+  key: string
+  what: string
+  why: string
+}
+
+/** Why internet clients cannot reach `t`, when a rule of the public entry says so. */
+function publicEntryProblem(ctx: RuleContext, t: DesignNode): EntryProblem | undefined {
+  if ((t.type === 'alb' || t.type === 'nlb') && isInternal(t))
+    return {
+      key: 'internal-lb',
+      what: 'Internet clients cannot reach the internal {{lb}} {{target}}.',
+      why: 'An internal load balancer has private addresses only. Make it internet-facing, or reach it through CloudFront with a VPC origin or API Gateway with a VPC link.',
+    }
+  if (t.type === 'ec2' && !hasPublicPath(ctx, t))
+    return {
+      key: 'private-ec2',
+      what: 'Internet clients cannot reach the instance {{target}}: it has no public endpoint.',
+      why: 'An instance is reachable from the internet only in a public subnet with a public IPv4 address (turn on "Public IPv4 address"). Usually a load balancer in front of it is the better design.',
+    }
+  if (t.type === 'route53' && str(t.config, 'zoneType', 'public') === 'private')
+    return {
+      key: 'private-zone',
+      what: 'Internet clients cannot resolve names in the private hosted zone {{target}}.',
+      why: 'A private hosted zone answers only queries that come from the VPCs associated with it. Use a public hosted zone for names the internet must resolve.',
+    }
+  return undefined
+}
+
+/** True when Clients reach `zone` and it is a private hosted zone they cannot resolve. */
+function reachesPrivateZone(ctx: RuleContext, zone: DesignNode): boolean {
+  return (
+    str(zone.config, 'zoneType', 'public') === 'private' &&
+    ctx.index.edgesTo(zone.id).some((e) => ctx.index.node(e.source)?.type === CLIENTS_ID)
+  )
+}
+
 /** The internet (clients) reaches only what is exposed to it. */
 const publicEntry: Rule = {
   id: 'svc.conn.public-entry',
@@ -525,28 +572,11 @@ const publicEntry: Rule = {
     for (const r of trafficEdges(ctx)) {
       if (r.source.type !== CLIENTS_ID) continue
       const t = r.target
-      let problem: { key: string; what: string; why: string } | undefined
-      if ((t.type === 'alb' || t.type === 'nlb') && isInternal(t))
-        problem = {
-          key: 'internal-lb',
-          what: 'Internet clients cannot reach the internal {{lb}} {{target}}.',
-          why: 'An internal load balancer has private addresses only. Make it internet-facing, or reach it through CloudFront with a VPC origin or API Gateway with a VPC link.',
-        }
-      else if (t.type === 'ec2' && !hasPublicPath(ctx, t))
-        problem = {
-          key: 'private-ec2',
-          what: 'Internet clients cannot reach the instance {{target}}: it has no public endpoint.',
-          why: 'An instance is reachable from the internet only in a public subnet with a public IPv4 address (turn on "Public IPv4 address"). Usually a load balancer in front of it is the better design.',
-        }
-      else if (t.type === 'route53' && str(t.config, 'zoneType', 'public') === 'private')
-        problem = {
-          key: 'private-zone',
-          what: 'Internet clients cannot resolve names in the private hosted zone {{target}}.',
-          why: 'A private hosted zone answers only queries that come from the VPCs associated with it. Use a public hosted zone for names the internet must resolve.',
-        }
+      const problem = publicEntryProblem(ctx, t)
       if (!problem) continue
       out.push({
         nodeIds: [r.source.id, t.id],
+        focusNodeId: t.id,
         edgeIds: [r.edgeId],
         discriminator: problem.key,
         what: ex(`svc.conn.public-entry.${problem.key}`, problem.what, {
@@ -554,6 +584,84 @@ const publicEntry: Rule = {
           target: nameOf(t),
         }),
         why: ex(`svc.conn.public-entry.${problem.key}.why`, problem.why),
+      })
+    }
+    return out
+  },
+}
+
+/**
+ * REQ-003.21: a drawn traffic connection whose requests the network stops (a security group, a
+ * route table, a missing internet gateway) is flagged before any run, with the hop and the reason
+ * the simulation would report. It asks the same question the simulation asks (`edgeReach`), so the
+ * hint and a run never disagree. It is a warning: AWS accepts the design, the requests just fail.
+ */
+const networkPath: Rule = {
+  id: 'svc.conn.network-path',
+  title: 'The requests of a connection get through the network',
+  severity: 'warn',
+  docUrl: `${AWS}/vpc/latest/userguide/vpc-security-groups.html`,
+  req: 'REQ-003.21',
+  lesson: { lessonId: 'security-group', section: 'common-mistakes' },
+  evaluate(ctx) {
+    const out: Violation[] = []
+    // The listener ports and the traffic sources come from the simulation models: the same ones
+    // a run uses, whatever imported this rule first (idempotent).
+    discoverSimModels()
+    const isSource = (type: string) => type === CLIENTS_ID || getSimModel(type)?.role === 'source'
+    const profile = parseLoadProfile(getLoadProfile(ctx.design) ?? {})
+    const port = (nodeId: string) => listenPortOf(ctx.design, nodeId, undefined, profile)
+    for (const e of requestEdges(ctx.design, isSource)) {
+      const source = ctx.index.node(e.source)
+      const target = ctx.index.node(e.target)
+      // Only requests that enter a VPC: calls out of one are the egress rules' (REQ-003.13).
+      if (!source || !target || !vpcOf(ctx, target)) continue
+      // API Gateway and CloudFront reach into a VPC through a VPC link or a VPC origin, which
+      // their own rules judge (REQ-003.12, .14); what clients cannot reach is a block already.
+      if (source.type === 'api-gateway' || source.type === 'cloudfront') continue
+      if (source.type === CLIENTS_ID && publicEntryProblem(ctx, target)) continue
+      // A name clients cannot resolve is refused on the edge into it: nothing travels further.
+      if (source.type === 'route53' && reachesPrivateZone(ctx, source)) continue
+      const named = { from: nameOf(source), to: nameOf(target) }
+      if (
+        source.type === 'route53' &&
+        str(source.config, 'zoneType', 'public') !== 'private' &&
+        (target.type === 'alb' || target.type === 'nlb') &&
+        isInternal(target)
+      ) {
+        out.push({
+          nodeIds: [source.id, target.id],
+          focusNodeId: target.id,
+          edgeIds: [e.id],
+          discriminator: 'internal-lb',
+          what: ex(
+            'svc.conn.network-path.internal-lb',
+            'Unreachable: {{to}} is an internal load balancer, so requests from {{from}} cannot reach it.',
+            named,
+          ),
+          why: ex(
+            'svc.conn.network-path.internal-lb.why',
+            'A public record that points at an internal load balancer resolves to private addresses, which internet clients cannot reach. Make the load balancer internet-facing in public subnets, or put CloudFront with a VPC origin in front of it.',
+          ),
+        })
+        continue
+      }
+      const reach = edgeReach(ctx.design, e, port(target.id))
+      if (reach.reachable) continue
+      const hop = blockedHopOf(ctx.design, e, reach)
+      const at = ctx.index.node(hop.hopNodeId)
+      out.push({
+        nodeIds: [...new Set([source.id, target.id, ...(at ? [at.id] : [])])],
+        // The hop that stops the requests: what "show me" brings into view.
+        focusNodeId: at?.id ?? target.id,
+        edgeIds: [e.id],
+        discriminator: 'blocked',
+        what: ex(
+          'svc.conn.network-path.blocked',
+          'Blocked by the {{kind}} at {{hop}}: requests from {{from}} to {{to}} stop there.',
+          { ...named, hop: at ? nameOf(at) : hop.hopNodeId, kind: blockedKindLabel(hop.via) },
+        ),
+        why: hop.reason,
       })
     }
     return out
@@ -599,6 +707,7 @@ const connectionRules: Rule[] = [
   vpcOrigin,
   aliasTarget,
   publicEntry,
+  networkPath,
   apiServiceIntegration,
   egressPrivateSubnet,
   egressVpcLambda,

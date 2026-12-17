@@ -11,12 +11,20 @@ import { SettingsPanel } from '../SettingsPanel'
 import { ProblemsChip, ViolationsPanel } from '../ViolationsPanel'
 import { design, load, undoSteps } from './support'
 
-/** The HA web template with its database left single-AZ and its load balancer on plain HTTP. */
+/**
+ * The HA web template with its database left single-AZ and its load balancer on plain HTTP (its
+ * security group opens port 80 to match, so the requests still get through: REQ-003.21).
+ */
 function haWebWithGaps(): Design {
   const d = templates.find((t) => t.id === 'ha-web')?.build() as Design
   for (const n of d.nodes) {
     if (n.id === 'db') n.config = { ...n.config, multiAz: false, standbySubnetId: '' }
     if (n.id === 'alb') n.config = { ...n.config, listenerProtocol: 'HTTP', listenerPort: 80 }
+    if (n.id === 'sg-alb')
+      n.config = {
+        ...n.config,
+        inbound: [{ protocol: 'tcp', fromPort: 80, toPort: 80, cidr: '0.0.0.0/0' }],
+      }
   }
   return d
 }

@@ -40,6 +40,7 @@ import {
   buildFlowEdges,
   buildFlowNodes,
   type EdgeCache,
+  edgeIssues,
   externalIds,
   type FlowEdge,
   type FlowNode,
@@ -118,6 +119,7 @@ function CanvasFlow() {
   const placements = useMemo(() => subnetPlacements(design), [design])
   const nodeValidation = useMemo(() => validationByNode(findings), [findings])
   const edgeValidation = useMemo(() => validationByEdge(findings), [findings])
+  const issues = useMemo(() => edgeIssues(findings, design), [findings, design])
   const selectedNodes = useMemo(() => new Set(selNodeIds), [selNodeIds])
   const selectedEdges = useMemo(() => new Set(selEdgeIds), [selEdgeIds])
   const externals = useMemo(() => externalIds(virtualEdges), [virtualEdges])
@@ -165,13 +167,14 @@ function CanvasFlow() {
         validation: edgeValidation,
         overlay: overlayEdges,
         virtualEdges,
+        issues,
       },
       edgeCache.current,
       prevEdges.current,
     )
     prevEdges.current = next
     return next
-  }, [design, selectedEdges, edgeValidation, overlayEdges, virtualEdges])
+  }, [design, selectedEdges, edgeValidation, overlayEdges, virtualEdges, issues])
 
   // Selection that points at something that no longer exists (after a delete or an undo) is dropped.
   useEffect(() => {
